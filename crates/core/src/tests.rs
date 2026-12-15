@@ -240,7 +240,8 @@ fn psbt_review_requires_final_two_button_confirmation() {
         },
         &mut effects,
     );
-    for _ in 0..11 {
+    app.update(Message::Select, &mut effects);
+    for _ in 0..3 {
         app.update(Message::Next, &mut effects);
     }
     assert!(effects.commands.is_empty());

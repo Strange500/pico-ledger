@@ -33,7 +33,10 @@ pub enum Message {
     DescriptorReview {
         request_id: u16,
     },
-    DescriptorExported,
+    DescriptorFinished {
+        request_id: u16,
+        status: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
