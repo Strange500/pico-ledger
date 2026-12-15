@@ -95,6 +95,13 @@ impl HomeScreen {
         }
     }
 
+    pub(crate) fn awaiting_approval(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Reviewing { .. } | Phase::DescriptorConfirmation(_)
+        )
+    }
+
     pub fn view(&self) -> impl View<BinaryColor, AppModel> + use<> {
         let rows = match &self.phase {
             Phase::Reviewing { review, page, .. } => review_rows(review, *page),

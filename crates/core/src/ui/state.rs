@@ -19,6 +19,15 @@ pub enum AppModel {
 }
 
 impl AppModel {
+    pub fn inactivity_timeout(&self) -> Option<core::time::Duration> {
+        match self {
+            Self::Home(screen) => Some(core::time::Duration::from_secs(
+                if screen.awaiting_approval() { 120 } else { 10 },
+            )),
+            _ => None,
+        }
+    }
+
     pub fn update(&mut self, message: Message, effects: &mut impl crate::signals::Effects) {
         effects.activity();
         log::info!("Received message: ");
@@ -49,8 +58,8 @@ impl AppModel {
                     | AppModel::PasswordCreation(_)
                     | AppModel::SeedPhrase(_)
                     | AppModel::Lock(_)
-            ) {
-                effects.send(SignerMessage::Lock).ok();
+            ) && effects.send(SignerMessage::Lock).is_ok()
+            {
                 *self = AppModel::Lock(PinScreen::new());
             }
             return;

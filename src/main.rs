@@ -22,7 +22,6 @@ use static_cell::StaticCell;
 
 use crate::tasks::button::dual_button_task;
 use crate::tasks::display::display_task;
-use crate::tasks::lock::lock_task;
 use crate::tasks::signer::signer_task;
 use crate::tasks::usb::usb_task;
 use crate::tasks::wifi::cyw43_task;
@@ -112,9 +111,6 @@ async fn main(spawner: Spawner) {
     control
         .set_power_management(cyw43::PowerManagementMode::None)
         .await;
-
-    // --- 6. Verrouillage / Sécurité ---
-    spawn_task!(spawner, lock_task(), "Lock Task");
 
     log_info!("Pico 2 WH ready — LED blinking, OLED active.");
 
