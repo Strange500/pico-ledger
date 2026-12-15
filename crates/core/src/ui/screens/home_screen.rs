@@ -194,11 +194,6 @@ impl HomeScreen {
             (Phase::Idle(_), Message::PsbtFailed { error, .. }) => {
                 self.phase = Phase::Idle(error);
             }
-            (Phase::Reviewing { request_id: id, .. }, Message::PsbtCancelled { request_id })
-                if *id == request_id =>
-            {
-                self.phase = Phase::Idle("Transaction rejected");
-            }
             (Phase::Idle(_), Message::DescriptorReview { request_id }) => {
                 self.phase = Phase::DescriptorConfirmation(request_id);
             }

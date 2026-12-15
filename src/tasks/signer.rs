@@ -7,121 +7,17 @@ use pico_ledger_core::wallet::{PreparedPsbt, Wallet};
 #[cfg(feature = "test-mode")]
 use pico_ledger_core::wallet::{TEST_MODE_ENTROPY, TEST_MODE_PASSWORD};
 
-type PendingDescriptor = Option<(u16, alloc::string::String)>;
-
-async fn review_psbt(
-    request_id: u16,
-    bytes: alloc::vec::Vec<u8>,
-    wallet: &Wallet,
-    trng: &mut Trng<'static, TRNG>,
-    pending: &mut Option<(u16, PreparedPsbt)>,
-) {
-    if pending.is_some() {
-        USB_RESPONSE_CHANNEL
-            .send(UsbResponse {
-                request_id,
-                result: Err("Another transaction is pending"),
-            })
-            .await;
-        return;
-    }
-    let mut randomness = [0; 32];
-    trng.fill_bytes(&mut randomness).await;
-    match wallet.prepare_psbt(&mut randomness, &bytes) {
-        Ok(prepared) => {
-            let review = prepared.review().clone();
-            *pending = Some((request_id, prepared));
-            MESSAGE_QUEUE
-                .send(Message::PsbtReview { request_id, review })
-                .await;
-        }
-        Err(error) => {
-            USB_RESPONSE_CHANNEL
-                .send(UsbResponse {
-                    request_id,
-                    result: Err(error),
-                })
-                .await;
-            MESSAGE_QUEUE
-                .send(Message::PsbtFailed { request_id, error })
-                .await;
-        }
-    }
+enum Approval {
+    Transaction(PreparedPsbt),
+    Descriptor(alloc::string::String),
 }
 
-async fn approve_psbt(
-    request_id: u16,
-    wallet: &Wallet,
-    trng: &mut Trng<'static, TRNG>,
-    pending: &mut Option<(u16, PreparedPsbt)>,
-) {
-    let Some((pending_id, prepared)) = pending.take() else {
-        return;
-    };
-    if pending_id != request_id {
-        *pending = Some((pending_id, prepared));
-        return;
-    }
-    let mut randomness = [0; 32];
-    trng.fill_bytes(&mut randomness).await;
-    let result = prepared.sign(wallet, &mut randomness);
-    USB_RESPONSE_CHANNEL
-        .send(UsbResponse { request_id, result })
-        .await;
+struct PendingRequest {
+    id: u16,
+    approval: Approval,
 }
 
-async fn begin_descriptor_export(
-    request_id: u16,
-    wallet: &Wallet,
-    trng: &mut Trng<'static, TRNG>,
-    psbt_pending: bool,
-    pending: &mut PendingDescriptor,
-) {
-    if psbt_pending || pending.is_some() {
-        USB_RESPONSE_CHANNEL
-            .send(UsbResponse {
-                request_id,
-                result: Err("Another request is pending"),
-            })
-            .await;
-        return;
-    }
-    let mut randomness = [0; 32];
-    trng.fill_bytes(&mut randomness).await;
-    match wallet.account_descriptor(&mut randomness) {
-        Ok(descriptor) => {
-            *pending = Some((request_id, descriptor));
-            MESSAGE_QUEUE
-                .send(Message::DescriptorReview { request_id })
-                .await;
-        }
-        Err(error) => {
-            USB_RESPONSE_CHANNEL
-                .send(UsbResponse {
-                    request_id,
-                    result: Err(error),
-                })
-                .await;
-        }
-    }
-}
-
-async fn complete_descriptor_export(
-    request_id: u16,
-    approved: bool,
-    pending: &mut PendingDescriptor,
-) {
-    if pending.as_ref().is_none_or(|(id, _)| *id != request_id) {
-        return;
-    }
-    let Some((_, descriptor)) = pending.take() else {
-        return;
-    };
-    let result = if approved {
-        Ok(descriptor.into_bytes())
-    } else {
-        Err("Descriptor export rejected on device")
-    };
+async fn respond(request_id: u16, result: Result<alloc::vec::Vec<u8>, &'static str>) {
     USB_RESPONSE_CHANNEL
         .send(UsbResponse { request_id, result })
         .await;
@@ -132,8 +28,7 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
     #[cfg(feature = "test-mode")]
     log_warn!("UNSAFE TEST MODE: deterministic public wallet; never fund it");
     let mut wallet = Wallet::default();
-    let mut pending = None;
-    let mut pending_descriptor = None;
+    let mut pending: Option<PendingRequest> = None;
     loop {
         match SIGNER_CHANNEL.receive().await {
             SignerMessage::GenerateSeed { password } => {
@@ -160,21 +55,8 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
             }
             SignerMessage::Lock => {
                 wallet.lock();
-                if let Some((request_id, _)) = pending.take() {
-                    USB_RESPONSE_CHANNEL
-                        .send(UsbResponse {
-                            request_id,
-                            result: Err("Device locked"),
-                        })
-                        .await;
-                }
-                if let Some((request_id, _)) = pending_descriptor.take() {
-                    USB_RESPONSE_CHANNEL
-                        .send(UsbResponse {
-                            request_id,
-                            result: Err("Device locked"),
-                        })
-                        .await;
+                if let Some(request) = pending.take() {
+                    respond(request.id, Err("Device locked")).await;
                 }
             }
             SignerMessage::CheckPassword { password } => {
@@ -186,40 +68,83 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
                 MESSAGE_QUEUE.send(Message::PasswordChecked(valid)).await;
             }
             SignerMessage::ReviewPsbt { request_id, bytes } => {
-                review_psbt(request_id, bytes, &wallet, &mut trng, &mut pending).await;
-            }
-            SignerMessage::ApprovePsbt { request_id } => {
-                approve_psbt(request_id, &wallet, &mut trng, &mut pending).await;
-            }
-            SignerMessage::RejectPsbt { request_id } => {
-                if pending.as_ref().is_some_and(|(id, _)| *id == request_id) {
-                    pending = None;
-                    USB_RESPONSE_CHANNEL
-                        .send(UsbResponse {
-                            request_id,
-                            result: Err("Transaction rejected on device"),
-                        })
-                        .await;
-                    MESSAGE_QUEUE
-                        .send(Message::PsbtCancelled { request_id })
-                        .await;
+                if pending.is_some() {
+                    respond(request_id, Err("Another request is pending")).await;
+                    continue;
+                }
+                let mut randomness = [0; 32];
+                trng.fill_bytes(&mut randomness).await;
+                match wallet.prepare_psbt(&mut randomness, &bytes) {
+                    Ok(prepared) => {
+                        let review = prepared.review().clone();
+                        pending = Some(PendingRequest {
+                            id: request_id,
+                            approval: Approval::Transaction(prepared),
+                        });
+                        MESSAGE_QUEUE
+                            .send(Message::PsbtReview { request_id, review })
+                            .await;
+                    }
+                    Err(error) => respond(request_id, Err(error)).await,
                 }
             }
             SignerMessage::ExportDescriptor { request_id } => {
-                begin_descriptor_export(
-                    request_id,
-                    &wallet,
-                    &mut trng,
-                    pending.is_some(),
-                    &mut pending_descriptor,
-                )
-                .await;
+                if pending.is_some() {
+                    respond(request_id, Err("Another request is pending")).await;
+                    continue;
+                }
+                let mut randomness = [0; 32];
+                trng.fill_bytes(&mut randomness).await;
+                match wallet.account_descriptor(&mut randomness) {
+                    Ok(descriptor) => {
+                        pending = Some(PendingRequest {
+                            id: request_id,
+                            approval: Approval::Descriptor(descriptor),
+                        });
+                        MESSAGE_QUEUE
+                            .send(Message::DescriptorReview { request_id })
+                            .await;
+                    }
+                    Err(error) => respond(request_id, Err(error)).await,
+                }
             }
-            SignerMessage::ApproveDescriptor { request_id } => {
-                complete_descriptor_export(request_id, true, &mut pending_descriptor).await;
-            }
-            SignerMessage::RejectDescriptor { request_id } => {
-                complete_descriptor_export(request_id, false, &mut pending_descriptor).await;
+            command => {
+                let Some(request) = pending.as_ref() else {
+                    continue;
+                };
+                let request_id = request.id;
+                let matches_request = match (&request.approval, &command) {
+                    (
+                        Approval::Transaction(_),
+                        SignerMessage::ApprovePsbt { request_id: id }
+                        | SignerMessage::RejectPsbt { request_id: id },
+                    )
+                    | (
+                        Approval::Descriptor(_),
+                        SignerMessage::ApproveDescriptor { request_id: id }
+                        | SignerMessage::RejectDescriptor { request_id: id },
+                    ) => *id == request_id,
+                    _ => false,
+                };
+                if !matches_request {
+                    continue;
+                }
+                let Some(request) = pending.take() else {
+                    continue;
+                };
+                let result = match (request.approval, command) {
+                    (Approval::Transaction(prepared), SignerMessage::ApprovePsbt { .. }) => {
+                        let mut randomness = [0; 32];
+                        trng.fill_bytes(&mut randomness).await;
+                        prepared.sign(&wallet, &mut randomness)
+                    }
+                    (Approval::Descriptor(descriptor), SignerMessage::ApproveDescriptor { .. }) => {
+                        Ok(descriptor.into_bytes())
+                    }
+                    (Approval::Transaction(_), _) => Err("Transaction rejected on device"),
+                    (Approval::Descriptor(_), _) => Err("Descriptor export rejected on device"),
+                };
+                respond(request_id, result).await;
             }
         }
     }

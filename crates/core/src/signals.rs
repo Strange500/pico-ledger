@@ -23,9 +23,6 @@ pub enum Message {
     PsbtSigned {
         request_id: u16,
     },
-    PsbtCancelled {
-        request_id: u16,
-    },
     PhysicalButton {
         button: PhysicalButton,
         frame: u32,
