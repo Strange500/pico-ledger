@@ -28,7 +28,7 @@ pub struct ReviewedOutput {
     pub is_change: bool,
 }
 
-/// All fields must be displayed by a trusted UI before accepting a transaction.
+/// Contains the validated data a trusted UI uses to present a transaction.
 /// Addresses are testnet; amounts and fees are integer satoshis, never floats.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransactionReview {

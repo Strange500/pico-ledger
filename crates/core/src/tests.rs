@@ -3,7 +3,7 @@ use crate::ui::{
     screens::{
         init_screen::InitScreen,
         loading_screen::{LoadingReason, LoadingScreen},
-        lockscreen::LockScreen,
+        pin_screen::PinScreen,
         seed_phrase_screen::SeedPhraseScreen,
     },
     state::AppModel,
@@ -17,7 +17,6 @@ const WRONG: [&str; 8] = ["8"; 8];
 #[derive(Default)]
 struct Recorder {
     commands: Vec<SignerMessage>,
-    activity: usize,
     full: bool,
 }
 impl Effects for Recorder {
@@ -27,9 +26,6 @@ impl Effects for Recorder {
         }
         self.commands.push(command);
         Ok(())
-    }
-    fn activity(&mut self) {
-        self.activity += 1;
     }
 }
 
@@ -117,18 +113,24 @@ fn descriptor_export_is_watch_only_and_requires_unlock() {
     );
 }
 #[test]
-fn password_entry_wraps_and_emits_generate_once_complete() {
+fn setup_generates_only_after_matching_codes() {
     let mut app = AppModel::Init(InitScreen::new());
     let mut effects = Recorder::default();
     app.update(Message::Next, &mut effects);
-    app.update(Message::Back, &mut effects);
-    if let AppModel::PasswordCreation(screen) = &app {
-        assert_eq!(screen.digit, 9);
-    } else {
-        panic!();
+    for _ in 0..8 {
+        app.update(Message::Select, &mut effects);
     }
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+    assert!(effects.commands.is_empty());
+
     app.update(Message::Next, &mut effects);
-    for _ in 0..7 {
+    for _ in 0..8 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+    assert!(effects.commands.is_empty());
+
+    for _ in 0..15 {
         app.update(Message::Select, &mut effects);
     }
     assert!(effects.commands.is_empty());
@@ -138,17 +140,35 @@ fn password_entry_wraps_and_emits_generate_once_complete() {
         effects.commands,
         [SignerMessage::GenerateSeed { password: ["0"; 8] }]
     );
-    assert_eq!(effects.activity, 11);
 }
+
 #[test]
-fn full_queue_keeps_password_screen_for_retry() {
+fn pin_entry_can_erase_a_committed_digit() {
+    let mut app = AppModel::Init(InitScreen::new());
+    let mut effects = Recorder::default();
+    app.update(Message::Next, &mut effects);
+    app.update(Message::Back, &mut effects);
+    app.update(Message::Select, &mut effects);
+    app.update(Message::Next, &mut effects);
+    app.update(Message::Select, &mut effects);
+    for _ in 0..16 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert_eq!(
+        effects.commands,
+        [SignerMessage::GenerateSeed { password: ["0"; 8] }]
+    );
+}
+
+#[test]
+fn full_queue_keeps_confirmed_code_for_retry() {
     let mut app = AppModel::Init(InitScreen::new());
     let mut effects = Recorder {
         full: true,
         ..Recorder::default()
     };
     app.update(Message::Next, &mut effects);
-    for _ in 0..8 {
+    for _ in 0..16 {
         app.update(Message::Select, &mut effects);
     }
     assert!(matches!(app, AppModel::PasswordCreation(_)));
@@ -187,7 +207,7 @@ fn seed_pagination_stays_in_bounds_and_exits() {
     assert!(matches!(app, AppModel::Home(_)));
     app = AppModel::SeedPhrase(SeedPhraseScreen::new(["abandon"; 24]));
     app.update(Message::Back, &mut effects);
-    assert!(matches!(app, AppModel::Home(_)));
+    assert!(matches!(app, AppModel::SeedPhrase(_)));
 }
 #[test]
 fn lock_and_password_responses_drive_navigation() {
@@ -230,11 +250,18 @@ fn psbt_review_requires_final_two_button_confirmation() {
         total_input_sat: 100_000,
         total_output_sat: 99_000,
         fee_sat: 1_000,
-        outputs: vec![crate::psbt::ReviewedOutput {
-            address: "tb1qrecipient".into(),
-            amount_sat: 99_000,
-            is_change: false,
-        }],
+        outputs: vec![
+            crate::psbt::ReviewedOutput {
+                address: "tb1qrecipient".into(),
+                amount_sat: 90_000,
+                is_change: false,
+            },
+            crate::psbt::ReviewedOutput {
+                address: "tb1qchange".into(),
+                amount_sat: 9_000,
+                is_change: true,
+            },
+        ],
     };
     let mut app = AppModel::Home(crate::ui::screens::home_screen::HomeScreen::new());
     let mut effects = Recorder::default();
@@ -245,10 +272,12 @@ fn psbt_review_requires_final_two_button_confirmation() {
         },
         &mut effects,
     );
-    for _ in 0..11 {
-        app.update(Message::Next, &mut effects);
-    }
+    app.update(Message::Select, &mut effects);
+    assert_eq!(app.inactivity_timeout().unwrap().as_secs(), 120);
+    app.update(Message::Next, &mut effects);
+    app.update(Message::Select, &mut effects);
     assert!(effects.commands.is_empty());
+    app.update(Message::Next, &mut effects);
     app.update(Message::Select, &mut effects);
     assert_eq!(
         effects.commands,
@@ -260,7 +289,7 @@ fn psbt_review_requires_final_two_button_confirmation() {
 fn psbt_received_off_home_is_rejected() {
     use bitcoin::hashes::Hash;
 
-    let mut app = AppModel::Lock(LockScreen::new());
+    let mut app = AppModel::Lock(PinScreen::new());
     let mut effects = Recorder::default();
     app.update(
         Message::PsbtReview {
@@ -297,7 +326,7 @@ fn descriptor_export_requires_physical_confirmation() {
         [SignerMessage::ApproveDescriptor { request_id: 11 }]
     );
 
-    let mut locked = AppModel::Lock(LockScreen::new());
+    let mut locked = AppModel::Lock(PinScreen::new());
     let mut locked_effects = Recorder::default();
     locked.update(
         Message::DescriptorReview { request_id: 12 },

@@ -175,21 +175,21 @@ async fn export_descriptor<'d, D>(
         .await;
         return;
     }
-    match response.result {
+    let status = match response.result {
         Ok(descriptor) => {
-            if write_response(sender, request_id, Kind::Descriptor, &descriptor)
-                .await
-                .is_ok()
-            {
-                MESSAGE_QUEUE
-                    .send(pico_ledger_core::signals::Message::DescriptorExported)
-                    .await;
+            match write_response(sender, request_id, Kind::Descriptor, &descriptor).await {
+                Ok(()) => "Descriptor exported",
+                Err(_) => "USB disconnected",
             }
         }
         Err(error) => {
             let _ = write_response(sender, request_id, Kind::Error, error.as_bytes()).await;
+            error
         }
-    }
+    };
+    MESSAGE_QUEUE
+        .send(pico_ledger_core::signals::Message::DescriptorFinished { request_id, status })
+        .await;
 }
 
 async fn sign_and_respond<'d, D>(
@@ -237,6 +237,9 @@ async fn sign_and_respond<'d, D>(
         }
         Err(error) => {
             let _ = write_response(sender, request_id, Kind::Error, error.as_bytes()).await;
+            MESSAGE_QUEUE
+                .send(pico_ledger_core::signals::Message::PsbtFailed { request_id, error })
+                .await;
         }
     }
 }

@@ -2,26 +2,33 @@ use buoyant::{match_view, view::prelude::*};
 use embedded_graphics::pixelcolor::BinaryColor;
 
 use crate::signals::{Message, SignerMessage};
-use crate::ui::screens::lockscreen::LockScreen;
 use crate::ui::screens::{
     home_screen::HomeScreen, init_screen::InitScreen, loading_screen::LoadingScreen,
-    password_creation_screen::PasswordCreationScreen, seed_phrase_screen::SeedPhraseScreen,
+    pin_screen::PinScreen, seed_phrase_screen::SeedPhraseScreen,
 };
 
 // Keep fixed-size state inline to avoid allocation in firmware message handling.
 #[allow(clippy::large_enum_variant)]
 pub enum AppModel {
     Init(InitScreen),
-    PasswordCreation(PasswordCreationScreen),
+    PasswordCreation(PinScreen),
     Loading(LoadingScreen),
     SeedPhrase(SeedPhraseScreen),
     Home(HomeScreen),
-    Lock(LockScreen),
+    Lock(PinScreen),
 }
 
 impl AppModel {
+    pub fn inactivity_timeout(&self) -> Option<core::time::Duration> {
+        match self {
+            Self::Home(screen) => Some(core::time::Duration::from_secs(
+                if screen.awaiting_approval() { 120 } else { 60 },
+            )),
+            _ => None,
+        }
+    }
+
     pub fn update(&mut self, message: Message, effects: &mut impl crate::signals::Effects) {
-        effects.activity();
         log::info!("Received message: ");
         if let Message::PsbtReview { request_id, .. } = &message {
             if !matches!(self, AppModel::Home(_)) {
@@ -50,20 +57,20 @@ impl AppModel {
                     | AppModel::PasswordCreation(_)
                     | AppModel::SeedPhrase(_)
                     | AppModel::Lock(_)
-            ) {
-                effects.send(SignerMessage::Lock).ok();
-                *self = AppModel::Lock(LockScreen::new());
+            ) && effects.send(SignerMessage::Lock).is_ok()
+            {
+                *self = AppModel::Lock(PinScreen::new());
             }
             return;
         }
 
         let next = match self {
             AppModel::Init(screen) => screen.update(message, effects),
-            AppModel::PasswordCreation(screen) => screen.update(message, effects),
+            AppModel::PasswordCreation(screen) => screen.update(message, true, effects),
             AppModel::Loading(screen) => screen.update(message, effects),
             AppModel::SeedPhrase(screen) => screen.update(message, effects),
             AppModel::Home(screen) => screen.update(message, effects),
-            AppModel::Lock(screen) => screen.update(message, effects),
+            AppModel::Lock(screen) => screen.update(message, false, effects),
         };
 
         if let Some(new_model) = next {
@@ -76,11 +83,11 @@ impl AppModel {
             self,
             {
                 AppModel::Init(screen) => screen.view(),
-                AppModel::PasswordCreation(screen) => screen.view(),
+                AppModel::PasswordCreation(screen) => screen.view(true),
                 AppModel::Loading(screen) => screen.view(),
                 AppModel::SeedPhrase(screen) => screen.view(),
                 AppModel::Home(screen) => screen.view(),
-                AppModel::Lock(screen) => screen.view(),
+                AppModel::Lock(screen) => screen.view(false),
             }
         )
     }

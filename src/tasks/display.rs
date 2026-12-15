@@ -3,9 +3,10 @@ use buoyant::{
     app::App, primitives::Size, render_target::EmbeddedGraphicsRenderTarget, view::prelude::*,
 };
 use core::sync::atomic::Ordering;
+use embassy_futures::select::{select, Either};
 use embassy_rp::i2c::I2c;
 use embassy_rp::peripherals::I2C0;
-use embassy_time::{Duration, Timer};
+use embassy_time::{Duration, Instant, Timer};
 use embedded_graphics::{pixelcolor::BinaryColor, prelude::*};
 use ssd1306::{prelude::*, I2CDisplayInterface, Ssd1306};
 
@@ -42,6 +43,7 @@ pub async fn display_task(i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>) {
 
     let mut target = EmbeddedGraphicsRenderTarget::new(&mut display);
 
+    let mut deadline = None;
     loop {
         if app.should_redraw() || target.clear_animation_status() {
             target.clear(BinaryColor::Off);
@@ -60,7 +62,31 @@ pub async fn display_task(i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>) {
                 log_warn!("Failed to flush display buffer");
             }
         }
-        let msg = match MESSAGE_QUEUE.receive().await {
+        let event = match deadline {
+            Some(at) if Instant::now() >= at => None,
+            Some(at) => match select(Timer::at(at), MESSAGE_QUEUE.receive()).await {
+                Either::First(()) => None,
+                Either::Second(message) => Some(message),
+            },
+            None => Some(MESSAGE_QUEUE.receive().await),
+        };
+        // A newly polled timer can yield even after expiry. Recheck the deadline
+        // before any event can extend it or approve an outstanding request.
+        let Some(event) = event.filter(|_| deadline.is_none_or(|at| Instant::now() < at)) else {
+            app.state_mut().update(Message::Lock, &mut FirmwareEffects);
+            if app.state().inactivity_timeout().is_none() {
+                deadline = None;
+            } else {
+                // Keep the expired deadline while the signer queue is full. Free
+                // space for signer notifications without applying them to the UI.
+                // The signer's lock command cancels any outstanding request.
+                select(Timer::after_millis(10), MESSAGE_QUEUE.receive()).await;
+            }
+            continue;
+        };
+        let reset = matches!(event, Message::PhysicalButton { .. });
+        let timeout_before = app.state().inactivity_timeout();
+        let msg = match event {
             Message::PhysicalButton { button, frame } => {
                 let current = DISPLAY_FRAME.load(Ordering::Acquire);
                 if !DISPLAY_READY.load(Ordering::Acquire)
@@ -79,6 +105,11 @@ pub async fn display_task(i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>) {
             message => message,
         };
         app.state_mut().update(msg, &mut FirmwareEffects);
+        let timeout = app.state().inactivity_timeout();
+        if reset || timeout != timeout_before {
+            deadline =
+                timeout.map(|duration| Instant::now() + Duration::from_secs(duration.as_secs()));
+        }
     }
 }
 
@@ -95,8 +126,5 @@ impl pico_ledger_core::signals::Effects for FirmwareEffects {
         crate::signals::SIGNER_CHANNEL
             .try_send(command)
             .map_err(|_| pico_ledger_core::signals::CommandQueueFull)
-    }
-    fn activity(&mut self) {
-        crate::signals::ACTIVITY_SIGNAL.signal(());
     }
 }

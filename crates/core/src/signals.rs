@@ -23,9 +23,6 @@ pub enum Message {
     PsbtSigned {
         request_id: u16,
     },
-    PsbtCancelled {
-        request_id: u16,
-    },
     PhysicalButton {
         button: PhysicalButton,
         frame: u32,
@@ -33,7 +30,10 @@ pub enum Message {
     DescriptorReview {
         request_id: u16,
     },
-    DescriptorExported,
+    DescriptorFinished {
+        request_id: u16,
+        status: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,5 +62,4 @@ pub struct CommandQueueFull;
 /// Effects implemented by the firmware channel adapter or a host test double.
 pub trait Effects {
     fn send(&mut self, command: SignerMessage) -> Result<(), CommandQueueFull>;
-    fn activity(&mut self);
 }

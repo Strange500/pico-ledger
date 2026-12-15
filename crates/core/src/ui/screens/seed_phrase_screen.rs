@@ -1,21 +1,15 @@
-use buoyant::view::{Divider, Spacer, Text, VStack, View};
+use super::layout::screen;
+use alloc::format;
+use buoyant::{
+    layout::HorizontalAlignment,
+    view::{Text, VStack, View},
+};
 use embedded_graphics::mono_font::ascii::FONT_6X10;
 use embedded_graphics::pixelcolor::BinaryColor;
 
 use crate::signals::Message;
 use crate::ui::screens::home_screen::HomeScreen;
 use crate::ui::state::AppModel;
-
-static PAGES_24: [&str; 8] = [
-    "Words 1-3 of 24",
-    "Words 4-6 of 24",
-    "Words 7-9 of 24",
-    "Words 10-12 of 24",
-    "Words 13-15 of 24",
-    "Words 16-18 of 24",
-    "Words 19-21 of 24",
-    "Words 22-24 of 24",
-];
 
 pub struct SeedPhraseScreen {
     pub words: [&'static str; 24],
@@ -35,20 +29,21 @@ impl SeedPhraseScreen {
             _ => ["", "", ""],
         };
 
-        let page_text = PAGES_24.get(self.step).copied().unwrap_or("Seed Phrase");
-
-        VStack::new((
-            Text::new("Seed Phrase", &FONT_6X10),
-            Divider::new(1),
-            Spacer::default(),
-            Text::new(w1, &FONT_6X10),
-            Text::new(w2, &FONT_6X10),
-            Text::new(w3, &FONT_6X10),
-            Spacer::default(),
-            Text::new(page_text, &FONT_6X10),
-            Spacer::default(),
-            Text::new("Press left to continue", &FONT_6X10),
-        ))
+        let controls = match self.step {
+            0 => "R: Next",
+            7 => "L: Back  R: Finish",
+            _ => "L: Back  R: Next",
+        };
+        screen(
+            format!("Backup {}/8", self.step + 1),
+            VStack::new((
+                Text::new(format!("{:02}  {w1}", start + 1), &FONT_6X10),
+                Text::new(format!("{:02}  {w2}", start + 2), &FONT_6X10),
+                Text::new(format!("{:02}  {w3}", start + 3), &FONT_6X10),
+            ))
+            .with_alignment(HorizontalAlignment::Leading),
+            controls,
+        )
     }
 
     pub fn update(
@@ -66,12 +61,8 @@ impl SeedPhraseScreen {
                 }
             }
             Message::Back => {
-                if self.step > 0 {
-                    self.step -= 1;
-                    None
-                } else {
-                    Some(AppModel::Home(HomeScreen::new()))
-                }
+                self.step = self.step.saturating_sub(1);
+                None
             }
             _ => None,
         }
