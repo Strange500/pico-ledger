@@ -22,7 +22,7 @@ impl AppModel {
     pub fn inactivity_timeout(&self) -> Option<core::time::Duration> {
         match self {
             Self::Home(screen) => Some(core::time::Duration::from_secs(
-                if screen.awaiting_approval() { 120 } else { 10 },
+                if screen.awaiting_approval() { 120 } else { 60 },
             )),
             _ => None,
         }

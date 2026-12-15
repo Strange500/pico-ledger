@@ -71,7 +71,7 @@ back. Left cancels on the first screen. Press both buttons on the final screen t
 approve the exact PSBT held by the signer.
 
 Approval screens allow two minutes between button presses. The idle home screen
-locks after ten seconds. Locking cancels any pending request. Rejections and
+locks after one minute. Locking cancels any pending request. Rejections and
 validation failures are returned as explicit USB errors. The host waits up to five
 minutes, and the device processes one request at a time.
 
