@@ -262,10 +262,10 @@ fn psbt_review_requires_final_two_button_confirmation() {
     );
     app.update(Message::Select, &mut effects);
     assert_eq!(app.inactivity_timeout().unwrap().as_secs(), 120);
-    for _ in 0..4 {
-        app.update(Message::Next, &mut effects);
-    }
+    app.update(Message::Next, &mut effects);
+    app.update(Message::Select, &mut effects);
     assert!(effects.commands.is_empty());
+    app.update(Message::Next, &mut effects);
     app.update(Message::Select, &mut effects);
     assert_eq!(
         effects.commands,
