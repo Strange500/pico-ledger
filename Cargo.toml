@@ -11,6 +11,7 @@ license = "MIT OR Apache-2.0"
 
 [features]
 default = []
+status-led = ["dep:cyw43", "dep:cyw43-firmware", "dep:cyw43-pio"]
 # NEVER use this feature with real funds. It replaces wallet entropy and the
 # passphrase with public constants so every test device has the same keys.
 test-mode = ["pico-ledger-core/test-mode"]
@@ -39,9 +40,9 @@ embassy-rp = { version = "0.10.0", features = [
     "binary-info",
     "defmt",
 ] }
-cyw43 = { version = "0.7.0", features = ["defmt"] }
-cyw43-firmware = { version = "0.1.0", features = ["wifi"] }
-cyw43-pio = { version = "0.10.0", features = ["defmt"] }
+cyw43 = { optional = true, version = "0.7.0", features = ["defmt"] }
+cyw43-firmware = { optional = true, version = "0.1.0", features = ["wifi"] }
+cyw43-pio = { optional = true, version = "0.10.0", features = ["defmt"] }
 static_cell = "2.1.0"
 embassy-usb = { version = "0.6.0", features = ["defmt"] }
 embassy-usb-logger = "0.6.0"

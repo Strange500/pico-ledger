@@ -8,8 +8,8 @@ Bare-metal Bitcoin hardware wallet firmware for the **Raspberry Pi Pico 2 W** (R
 
 - **BIP-39 Mnemonic Generation**: Generates cryptographically secure recovery seed phrases using the RP2350 hardware True Random Number Generator (TRNG) and SHA-256 checksums.
 - **SSD1306 128x64 OLED Display**: Async I2C driver powered by `buoyant` and `embedded-graphics` displaying wallet status, seed phrases, and interactive prompts.
-- **Onboard LED Control**: On the Pico 2 W, the onboard LED is physically connected to the Infineon CYW43439 co-processor (GPIO 0). Driven via Embassy's `cyw43` and `cyw43-pio` drivers.
-- **Interactive Pushbutton**: Pushbutton on `GP2` (active-low with internal pull-up) triggers seed phrase generation, screen navigation, and LED control.
+- **Optional Onboard LED** (`flash-pico --features status-led`): On the Pico 2 W, the onboard LED is physically connected to the Infineon CYW43439 co-processor (GPIO 0). Driven via Embassy's `cyw43` and `cyw43-pio` drivers.
+- **Interactive Pushbutton**: Two active-low buttons on GP3 (left) and GP2 (right) navigate the OLED. Press both to confirm when prompted.
 - **Live USB Serial Logging**: Exposes a USB CDC-ACM virtual COM port (`/dev/ttyACM0`) through `embassy-usb-logger` for real-time diagnostics.
 - **SWD RTT Logging**: Simultaneously streams logs over SWD via `defmt-rtt` when using a debug probe like `probe-rs`.
 - **Portable Core**: Host-tested wallet logic and UI state shared with the firmware.
@@ -23,7 +23,8 @@ Bare-metal Bitcoin hardware wallet firmware for the **Raspberry Pi Pico 2 W** (R
 | Pin / Interface | Target | Function | Notes |
 |---|---|---|---|
 | **USB** | Host PC | Power, Firmware Flashing, CDC-ACM Serial Logs | Connects via micro-USB; appears as `/dev/ttyACM0` |
-| **GP2** | Pushbutton | User Input | Active-low; internal pull-up enabled; other button leg to GND |
+| **GP3** | Left button | Back | Active-low; internal pull-up enabled; other leg to GND |
+| **GP2** | Right button | Next | Active-low; internal pull-up enabled; other button leg to GND |
 | **GP4** | SSD1306 OLED | I2C0 SDA (Data) | Pulled high by display module; connects to OLED SDA |
 | **GP5** | SSD1306 OLED | I2C0 SCL (Clock) | 400 kHz fast-mode I2C; connects to OLED SCL |
 | **3V3 (Pin 36)** | SSD1306 OLED | Display Power (VCC) | 3.3V power supply rail |
