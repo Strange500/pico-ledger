@@ -16,6 +16,7 @@ pub struct PinScreen {
     entered: usize,
     choice: usize,
     error: bool,
+    first_entry: Option<[&'static str; 8]>,
 }
 
 impl PinScreen {
@@ -25,6 +26,7 @@ impl PinScreen {
             entered: 0,
             choice: 0,
             error: false,
+            first_entry: None,
         }
     }
 
@@ -36,13 +38,12 @@ impl PinScreen {
     }
 
     pub fn view(&self, creating: bool) -> impl View<BinaryColor, AppModel> + use<> {
-        let title = if creating { "Set code" } else { "Unlock" };
-        let hint = if creating {
-            "Needed for recovery"
-        } else if self.error {
-            "Wrong code. Retry."
-        } else {
-            "Enter 8-digit code"
+        let (title, hint) = match (creating, self.first_entry.is_some(), self.error) {
+            (true, true, _) => ("Confirm code", "Enter the same code"),
+            (true, false, true) => ("Set code", "Codes did not match"),
+            (true, false, false) => ("Set code", "Needed for recovery"),
+            (false, _, true) => ("Unlock", "Wrong code. Retry."),
+            (false, _, false) => ("Unlock", "Enter 8-digit code"),
         };
         let selection = if self.entered == self.digits.len() {
             "Retry"
@@ -88,6 +89,20 @@ impl PinScreen {
                 if self.entered == self.digits.len() {
                     let password = self.digits;
                     let (command, reason) = if creating {
+                        match self.first_entry {
+                            None => {
+                                *self = Self {
+                                    first_entry: Some(password),
+                                    ..Self::new()
+                                };
+                                return None;
+                            }
+                            Some(first) if first != password => {
+                                *self = Self::with_error();
+                                return None;
+                            }
+                            Some(_) => {}
+                        }
                         (
                             SignerMessage::GenerateSeed { password },
                             LoadingReason::GeneratingSeedPhrase,

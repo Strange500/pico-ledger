@@ -113,13 +113,24 @@ fn descriptor_export_is_watch_only_and_requires_unlock() {
     );
 }
 #[test]
-fn password_entry_wraps_and_emits_generate_once_complete() {
+fn setup_generates_only_after_matching_codes() {
     let mut app = AppModel::Init(InitScreen::new());
     let mut effects = Recorder::default();
     app.update(Message::Next, &mut effects);
-    app.update(Message::Back, &mut effects);
+    for _ in 0..8 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+    assert!(effects.commands.is_empty());
+
     app.update(Message::Next, &mut effects);
-    for _ in 0..7 {
+    for _ in 0..8 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+    assert!(effects.commands.is_empty());
+
+    for _ in 0..15 {
         app.update(Message::Select, &mut effects);
     }
     assert!(effects.commands.is_empty());
@@ -130,6 +141,7 @@ fn password_entry_wraps_and_emits_generate_once_complete() {
         [SignerMessage::GenerateSeed { password: ["0"; 8] }]
     );
 }
+
 #[test]
 fn pin_entry_can_erase_a_committed_digit() {
     let mut app = AppModel::Init(InitScreen::new());
@@ -139,7 +151,7 @@ fn pin_entry_can_erase_a_committed_digit() {
     app.update(Message::Select, &mut effects);
     app.update(Message::Next, &mut effects);
     app.update(Message::Select, &mut effects);
-    for _ in 0..8 {
+    for _ in 0..16 {
         app.update(Message::Select, &mut effects);
     }
     assert_eq!(
@@ -149,14 +161,14 @@ fn pin_entry_can_erase_a_committed_digit() {
 }
 
 #[test]
-fn full_queue_keeps_password_screen_for_retry() {
+fn full_queue_keeps_confirmed_code_for_retry() {
     let mut app = AppModel::Init(InitScreen::new());
     let mut effects = Recorder {
         full: true,
         ..Recorder::default()
     };
     app.update(Message::Next, &mut effects);
-    for _ in 0..8 {
+    for _ in 0..16 {
         app.update(Message::Select, &mut effects);
     }
     assert!(matches!(app, AppModel::PasswordCreation(_)));

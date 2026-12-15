@@ -147,7 +147,8 @@ flash-pico --features test-mode
 ```
 
 On the Pico, press the right button to start setup. Select digit `0` eight times with
-both buttons, then advance through the deterministic seed phrase with the right button.
+both buttons, and repeat on the confirmation screen. Then advance through the
+deterministic seed phrase with the right button.
 The wallet is now unlocked with this fixed receive address:
 
 ```text
