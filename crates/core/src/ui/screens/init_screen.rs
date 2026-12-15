@@ -1,3 +1,4 @@
+use crate::ui::screens::pin_screen::PinScreen;
 use buoyant::view::padding::Edges;
 use buoyant::view::prelude::*;
 use buoyant::view::{Spacer, Text, VStack, View};
@@ -5,7 +6,6 @@ use embedded_graphics::mono_font::ascii::FONT_6X10;
 use embedded_graphics::pixelcolor::BinaryColor;
 
 use crate::signals::Message;
-use crate::ui::screens::password_creation_screen::PasswordCreationScreen;
 use crate::ui::state::AppModel;
 
 #[cfg(not(feature = "test-mode"))]
@@ -41,7 +41,7 @@ impl InitScreen {
         _effects: &mut impl crate::signals::Effects,
     ) -> Option<AppModel> {
         match message {
-            Message::Next => Some(AppModel::PasswordCreation(PasswordCreationScreen::new())),
+            Message::Next => Some(AppModel::PasswordCreation(PinScreen::new())),
             _ => None,
         }
     }

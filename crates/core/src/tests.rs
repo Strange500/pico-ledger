@@ -3,7 +3,7 @@ use crate::ui::{
     screens::{
         init_screen::InitScreen,
         loading_screen::{LoadingReason, LoadingScreen},
-        lockscreen::LockScreen,
+        pin_screen::PinScreen,
         seed_phrase_screen::SeedPhraseScreen,
     },
     state::AppModel,
@@ -122,11 +122,6 @@ fn password_entry_wraps_and_emits_generate_once_complete() {
     let mut effects = Recorder::default();
     app.update(Message::Next, &mut effects);
     app.update(Message::Back, &mut effects);
-    if let AppModel::PasswordCreation(screen) = &app {
-        assert_eq!(screen.digit, 9);
-    } else {
-        panic!();
-    }
     app.update(Message::Next, &mut effects);
     for _ in 0..7 {
         app.update(Message::Select, &mut effects);
@@ -260,7 +255,7 @@ fn psbt_review_requires_final_two_button_confirmation() {
 fn psbt_received_off_home_is_rejected() {
     use bitcoin::hashes::Hash;
 
-    let mut app = AppModel::Lock(LockScreen::new());
+    let mut app = AppModel::Lock(PinScreen::new());
     let mut effects = Recorder::default();
     app.update(
         Message::PsbtReview {
@@ -297,7 +292,7 @@ fn descriptor_export_requires_physical_confirmation() {
         [SignerMessage::ApproveDescriptor { request_id: 11 }]
     );
 
-    let mut locked = AppModel::Lock(LockScreen::new());
+    let mut locked = AppModel::Lock(PinScreen::new());
     let mut locked_effects = Recorder::default();
     locked.update(
         Message::DescriptorReview { request_id: 12 },

@@ -1,3 +1,4 @@
+use crate::ui::screens::pin_screen::PinScreen;
 use core::time::Duration;
 
 use buoyant::animation::Animation;
@@ -8,7 +9,6 @@ use embedded_graphics::pixelcolor::BinaryColor;
 
 use crate::signals::Message;
 use crate::ui::screens::home_screen::HomeScreen;
-use crate::ui::screens::lockscreen::LockScreen;
 use crate::ui::screens::seed_phrase_screen::SeedPhraseScreen;
 use crate::ui::state::AppModel;
 
@@ -60,7 +60,7 @@ impl LoadingScreen {
                     if is_valid {
                         Some(AppModel::Home(HomeScreen::new()))
                     } else {
-                        Some(AppModel::Lock(LockScreen::with_error()))
+                        Some(AppModel::Lock(PinScreen::with_error()))
                     }
                 } else {
                     None
