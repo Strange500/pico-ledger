@@ -1,5 +1,6 @@
+use super::layout::screen;
 use alloc::format;
-use buoyant::view::{padding::Edges, prelude::*, Spacer, Text, VStack, View};
+use buoyant::view::{Text, VStack, View};
 use embedded_graphics::mono_font::ascii::{FONT_10X20, FONT_6X10};
 use embedded_graphics::pixelcolor::BinaryColor;
 
@@ -35,27 +36,29 @@ impl PinScreen {
     }
 
     pub fn view(&self, creating: bool) -> impl View<BinaryColor, AppModel> + use<> {
-        let title = match (creating, self.error) {
-            (true, _) => "Set 8-digit code",
-            (false, true) => "Wrong code. Retry.",
-            (false, false) => "Enter 8-digit code",
+        let title = if creating { "Set code" } else { "Unlock" };
+        let hint = if creating {
+            "Needed for recovery"
+        } else if self.error {
+            "Wrong code. Retry."
+        } else {
+            "Enter 8-digit code"
         };
-        let hint = if creating { "Needed for recovery" } else { "" };
         let selection = if self.entered == self.digits.len() {
             "Retry"
         } else {
             DIGITS.get(self.choice).copied().unwrap_or("Erase")
         };
         let progress = format!("{}  {}/8", &"********"[..self.entered], self.entered);
-        VStack::new((
-            Text::new(title, &FONT_6X10),
-            Text::new(hint, &FONT_6X10),
-            Text::new(progress, &FONT_6X10),
-            Text::new(selection, &FONT_10X20),
-            Spacer::default(),
-            Text::new("L/R: Pick  Both: OK", &FONT_6X10),
-        ))
-        .padding(Edges::Horizontal, 4)
+        screen(
+            title,
+            VStack::new((
+                Text::new(hint, &FONT_6X10),
+                Text::new(selection, &FONT_10X20),
+                Text::new(progress, &FONT_6X10),
+            )),
+            "L/R: Pick  Both: OK",
+        )
     }
 
     pub fn update(

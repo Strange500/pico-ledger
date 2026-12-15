@@ -1,6 +1,10 @@
+use super::layout::screen;
 use alloc::{format, string::String};
 use bitcoin::Sequence;
-use buoyant::view::{padding::Edges, prelude::*, Spacer, Text, VStack, View};
+use buoyant::{
+    layout::HorizontalAlignment,
+    view::{Text, VStack, View},
+};
 use embedded_graphics::{mono_font::ascii::FONT_6X10, pixelcolor::BinaryColor};
 
 use crate::{
@@ -8,11 +12,6 @@ use crate::{
     signals::{Effects, Message, SignerMessage},
     ui::state::AppModel,
 };
-
-#[cfg(not(feature = "test-mode"))]
-const HOME_HEADER: &str = "Pico Ledger";
-#[cfg(feature = "test-mode")]
-const HOME_HEADER: &str = "UNSAFE TEST MODE";
 
 enum Phase {
     Idle(&'static str),
@@ -84,17 +83,12 @@ fn review_rows(review: &TransactionReview, page: usize) -> [String; 6] {
             .map(|output| output.amount_sat)
             .sum();
         rows = [
-            if cfg!(feature = "test-mode") {
-                "TEST Sign? (sat)"
-            } else {
-                "Testnet sign (sat)"
-            }
-            .into(),
+            "Sign (sat)".into(),
+            "Bitcoin Testnet".into(),
             format!("Pay {sent}"),
             format!("Fee {}", review.fee_sat),
             timing_and_replacement(review).into(),
-            "Both: Sign".into(),
-            "L: Back".into(),
+            "L: Back  Both: Sign".into(),
         ];
     }
     rows
@@ -118,12 +112,12 @@ impl HomeScreen {
         let rows = match &self.phase {
             Phase::Reviewing { review, page, .. } => review_rows(review, *page),
             Phase::DescriptorConfirmation(_) => [
-                "Export watch-only?".into(),
+                "Watch-only".into(),
                 "Host can see your".into(),
                 "wallet addresses".into(),
+                "Share wallet?".into(),
                 String::new(),
-                "Both: Allow".into(),
-                "L: Cancel".into(),
+                "L: No  Both: Allow".into(),
             ],
             phase => {
                 let status = match phase {
@@ -133,7 +127,7 @@ impl HomeScreen {
                     _ => unreachable!(),
                 };
                 [
-                    HOME_HEADER.into(),
+                    "Testnet".into(),
                     status.into(),
                     String::new(),
                     String::new(),
@@ -142,18 +136,18 @@ impl HomeScreen {
                 ]
             }
         };
-        let [a, b, c, d, e, f] = rows;
-        VStack::new((
-            Text::new(a, &FONT_6X10),
-            Text::new(b, &FONT_6X10),
-            Text::new(c, &FONT_6X10),
-            Text::new(d, &FONT_6X10),
-            Text::new(e, &FONT_6X10),
-            Spacer::default(),
-            Text::new(f, &FONT_6X10),
-        ))
-        .padding(Edges::Horizontal, 4)
-        .padding(Edges::Vertical, 2)
+        let [title, a, b, c, d, controls] = rows;
+        screen(
+            title,
+            VStack::new((
+                Text::new(a, &FONT_6X10),
+                Text::new(b, &FONT_6X10),
+                Text::new(c, &FONT_6X10),
+                Text::new(d, &FONT_6X10),
+            ))
+            .with_alignment(HorizontalAlignment::Leading),
+            controls,
+        )
     }
 
     pub fn update(&mut self, message: Message, effects: &mut impl Effects) -> Option<AppModel> {

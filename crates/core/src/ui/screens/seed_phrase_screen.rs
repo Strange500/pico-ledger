@@ -1,5 +1,9 @@
+use super::layout::screen;
 use alloc::format;
-use buoyant::view::{Divider, Spacer, Text, VStack, View};
+use buoyant::{
+    layout::HorizontalAlignment,
+    view::{Text, VStack, View},
+};
 use embedded_graphics::mono_font::ascii::FONT_6X10;
 use embedded_graphics::pixelcolor::BinaryColor;
 
@@ -30,15 +34,16 @@ impl SeedPhraseScreen {
             7 => "L: Back  R: Finish",
             _ => "L: Back  R: Next",
         };
-        VStack::new((
-            Text::new("Backup words", &FONT_6X10),
-            Divider::new(1),
-            Text::new(format!("{}  {w1}", start + 1), &FONT_6X10),
-            Text::new(format!("{}  {w2}", start + 2), &FONT_6X10),
-            Text::new(format!("{}  {w3}", start + 3), &FONT_6X10),
-            Spacer::default(),
-            Text::new(controls, &FONT_6X10),
-        ))
+        screen(
+            format!("Backup {}/8", self.step + 1),
+            VStack::new((
+                Text::new(format!("{:02}  {w1}", start + 1), &FONT_6X10),
+                Text::new(format!("{:02}  {w2}", start + 2), &FONT_6X10),
+                Text::new(format!("{:02}  {w3}", start + 3), &FONT_6X10),
+            ))
+            .with_alignment(HorizontalAlignment::Leading),
+            controls,
+        )
     }
 
     pub fn update(

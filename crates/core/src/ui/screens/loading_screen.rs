@@ -1,9 +1,6 @@
+use super::layout::screen;
 use crate::ui::screens::pin_screen::PinScreen;
-use core::time::Duration;
-
-use buoyant::animation::Animation;
-use buoyant::view::prelude::*;
-use buoyant::view::{Spacer, Text, VStack, View};
+use buoyant::view::{Text, View};
 use embedded_graphics::mono_font::ascii::FONT_6X10;
 use embedded_graphics::pixelcolor::BinaryColor;
 
@@ -28,18 +25,11 @@ impl LoadingScreen {
     }
 
     pub fn view(&self) -> impl View<BinaryColor, AppModel> {
-        VStack::new((
-            Text::new("Loading...", &FONT_6X10),
-            Spacer::default(),
-            Text::new(
-                match self.loading_reason {
-                    LoadingReason::GeneratingSeedPhrase => "Generating Seed Phrase...",
-                    LoadingReason::CheckingPassword => "Checking Password...",
-                },
-                &FONT_6X10,
-            ),
-        ))
-        .animated(Animation::linear(Duration::from_secs(5)), true)
+        let status = match self.loading_reason {
+            LoadingReason::GeneratingSeedPhrase => "Creating wallet...",
+            LoadingReason::CheckingPassword => "Checking code...",
+        };
+        screen("Please wait", Text::new(status, &FONT_6X10), "")
     }
 
     pub fn update(
