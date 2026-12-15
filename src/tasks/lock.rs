@@ -7,7 +7,7 @@ use crate::signals::{Message, ACTIVITY_SIGNAL, MESSAGE_QUEUE};
 pub async fn lock_task() -> ! {
     loop {
         match select(
-            Timer::after(Duration::from_secs(10)),
+            Timer::after(Duration::from_secs(120)),
             ACTIVITY_SIGNAL.wait(),
         )
         .await
