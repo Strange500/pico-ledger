@@ -47,7 +47,14 @@ impl SeedPhraseScreen {
             Spacer::default(),
             Text::new(page_text, &FONT_6X10),
             Spacer::default(),
-            Text::new("Press left to continue", &FONT_6X10),
+            Text::new(
+                if self.step == 7 {
+                    "R: Finish"
+                } else {
+                    "L: Back  R: Next"
+                },
+                &FONT_6X10,
+            ),
         ))
     }
 
@@ -70,7 +77,7 @@ impl SeedPhraseScreen {
                     self.step -= 1;
                     None
                 } else {
-                    Some(AppModel::Home(HomeScreen::new()))
+                    None
                 }
             }
             _ => None,

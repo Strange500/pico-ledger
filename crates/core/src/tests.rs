@@ -187,7 +187,7 @@ fn seed_pagination_stays_in_bounds_and_exits() {
     assert!(matches!(app, AppModel::Home(_)));
     app = AppModel::SeedPhrase(SeedPhraseScreen::new(["abandon"; 24]));
     app.update(Message::Back, &mut effects);
-    assert!(matches!(app, AppModel::Home(_)));
+    assert!(matches!(app, AppModel::SeedPhrase(_)));
 }
 #[test]
 fn lock_and_password_responses_drive_navigation() {

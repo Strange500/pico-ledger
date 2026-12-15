@@ -14,7 +14,7 @@ const TITLE: &str = "Bip39 Seed Generator";
 const TITLE: &str = "UNSAFE TEST MODE";
 
 #[cfg(not(feature = "test-mode"))]
-const INSTRUCTIONS: &str = "Press left to generate a new seed phrase";
+const INSTRUCTIONS: &str = "Right: start setup";
 #[cfg(feature = "test-mode")]
 const INSTRUCTIONS: &str = "Public keys! PIN 00000000. Never fund.";
 
