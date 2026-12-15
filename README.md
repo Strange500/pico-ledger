@@ -137,7 +137,7 @@ and hardware randomness still require hardware validation.
 The opt-in `test-mode` feature makes every Pico use the same public entropy and the
 fixed PIN `00000000`. It exists only to exercise the complete USB PSBT flow from a
 fresh clone. **Its keys are public: never send mainnet or testnet funds to its addresses.**
-The OLED displays `UNSAFE TEST MODE` so this build cannot be mistaken for a real wallet.
+The OLED uses a `TEST` header and identifies the public keys on the welcome screen.
 
 Build and flash that firmware from the Nix development shell:
 
