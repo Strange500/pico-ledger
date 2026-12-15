@@ -29,5 +29,5 @@ The host tests, cross-builds, and software OLED render have been exercised for P
 
 ## PR #24 review follow-ups
 
-- Verify timeout precedence when a request is queued at the lock deadline. The display loop needs to enforce the deadline before processing the request.
+- On hardware, check that an expired approval is cancelled and that a request queued at the lock deadline cannot extend that deadline.
 - Verify absolute and relative lock wording. An offline signer can identify a transaction's lock conditions but cannot determine from the PSBT whether the chain has already satisfied them.

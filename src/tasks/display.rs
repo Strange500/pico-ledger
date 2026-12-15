@@ -62,15 +62,29 @@ pub async fn display_task(i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>) {
                 log_warn!("Failed to flush display buffer");
             }
         }
-        let event = if let Some(at) = deadline {
-            match select(Timer::at(at), MESSAGE_QUEUE.receive()).await {
-                Either::First(()) => Message::Lock,
-                Either::Second(message) => message,
-            }
-        } else {
-            MESSAGE_QUEUE.receive().await
+        let event = match deadline {
+            Some(at) if Instant::now() >= at => None,
+            Some(at) => match select(Timer::at(at), MESSAGE_QUEUE.receive()).await {
+                Either::First(()) => None,
+                Either::Second(message) => Some(message),
+            },
+            None => Some(MESSAGE_QUEUE.receive().await),
         };
-        let reset = matches!(event, Message::PhysicalButton { .. } | Message::Lock);
+        // A newly polled timer can yield even after expiry. Recheck the deadline
+        // before any event can extend it or approve an outstanding request.
+        let Some(event) = event.filter(|_| deadline.is_none_or(|at| Instant::now() < at)) else {
+            app.state_mut().update(Message::Lock, &mut FirmwareEffects);
+            if app.state().inactivity_timeout().is_none() {
+                deadline = None;
+            } else {
+                // Keep the expired deadline while the signer queue is full. Free
+                // space for signer notifications without applying them to the UI.
+                // The signer's lock command cancels any outstanding request.
+                select(Timer::after_millis(10), MESSAGE_QUEUE.receive()).await;
+            }
+            continue;
+        };
+        let reset = matches!(event, Message::PhysicalButton { .. });
         let timeout_before = app.state().inactivity_timeout();
         let msg = match event {
             Message::PhysicalButton { button, frame } => {
