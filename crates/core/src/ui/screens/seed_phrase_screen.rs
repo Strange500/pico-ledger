@@ -1,3 +1,4 @@
+use alloc::format;
 use buoyant::view::{Divider, Spacer, Text, VStack, View};
 use embedded_graphics::mono_font::ascii::FONT_6X10;
 use embedded_graphics::pixelcolor::BinaryColor;
@@ -5,17 +6,6 @@ use embedded_graphics::pixelcolor::BinaryColor;
 use crate::signals::Message;
 use crate::ui::screens::home_screen::HomeScreen;
 use crate::ui::state::AppModel;
-
-static PAGES_24: [&str; 8] = [
-    "Words 1-3 of 24",
-    "Words 4-6 of 24",
-    "Words 7-9 of 24",
-    "Words 10-12 of 24",
-    "Words 13-15 of 24",
-    "Words 16-18 of 24",
-    "Words 19-21 of 24",
-    "Words 22-24 of 24",
-];
 
 pub struct SeedPhraseScreen {
     pub words: [&'static str; 24],
@@ -35,26 +25,19 @@ impl SeedPhraseScreen {
             _ => ["", "", ""],
         };
 
-        let page_text = PAGES_24.get(self.step).copied().unwrap_or("Seed Phrase");
-
+        let controls = match self.step {
+            0 => "R: Next",
+            7 => "L: Back  R: Finish",
+            _ => "L: Back  R: Next",
+        };
         VStack::new((
-            Text::new("Seed Phrase", &FONT_6X10),
+            Text::new("Backup words", &FONT_6X10),
             Divider::new(1),
+            Text::new(format!("{}  {w1}", start + 1), &FONT_6X10),
+            Text::new(format!("{}  {w2}", start + 2), &FONT_6X10),
+            Text::new(format!("{}  {w3}", start + 3), &FONT_6X10),
             Spacer::default(),
-            Text::new(w1, &FONT_6X10),
-            Text::new(w2, &FONT_6X10),
-            Text::new(w3, &FONT_6X10),
-            Spacer::default(),
-            Text::new(page_text, &FONT_6X10),
-            Spacer::default(),
-            Text::new(
-                if self.step == 7 {
-                    "R: Finish"
-                } else {
-                    "L: Back  R: Next"
-                },
-                &FONT_6X10,
-            ),
+            Text::new(controls, &FONT_6X10),
         ))
     }
 
@@ -73,12 +56,8 @@ impl SeedPhraseScreen {
                 }
             }
             Message::Back => {
-                if self.step > 0 {
-                    self.step -= 1;
-                    None
-                } else {
-                    None
-                }
+                self.step = self.step.saturating_sub(1);
+                None
             }
             _ => None,
         }

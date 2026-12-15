@@ -64,15 +64,16 @@ cargo run -p pico-ledger-cli --target x86_64-unknown-linux-gnu -- \
 
 The client accepts binary PSBT v0 files up to 16 KiB. The device validates the PSBT
 against the unlocked testnet BIP84 wallet and then displays the network, transaction
-identifier, transaction fields, every input sequence, every output address and amount,
-verified change, totals, fee and sighash policy. Right advances, left goes back and both
-buttons reject during review. On the final screen, both buttons approve, left rejects and
-right returns to the final review page. The exact validated PSBT remains owned by the
-signer until approval, so the host cannot swap it after review.
+identifier, transaction fields, every input sequence, and every output. Each output
+screen shows its full address, amount and whether it is verified change. The final
+screen shows totals and the fee in satoshis. Right advances and left goes back. Left
+cancels on the first screen. Press both buttons on the final screen to approve the
+exact PSBT held by the signer.
 
-The host waits up to five minutes for the physical review. Rejection, validation failure
-and device locking are returned as explicit errors. Only one request is processed at a
-time.
+Approval screens allow two minutes between button presses. The idle home screen
+locks after ten seconds. Locking cancels any pending request. Rejections and
+validation failures are returned as explicit USB errors. The host waits up to five
+minutes, and the device processes one request at a time.
 
 ## Framing
 

@@ -62,5 +62,4 @@ pub struct CommandQueueFull;
 /// Effects implemented by the firmware channel adapter or a host test double.
 pub trait Effects {
     fn send(&mut self, command: SignerMessage) -> Result<(), CommandQueueFull>;
-    fn activity(&mut self);
 }

@@ -2,7 +2,7 @@ use alloc::{
     format,
     string::{String, ToString},
 };
-use buoyant::view::{padding::Edges, prelude::*, Text, VStack, View};
+use buoyant::view::{padding::Edges, prelude::*, Spacer, Text, VStack, View};
 use embedded_graphics::{mono_font::ascii::FONT_6X10, pixelcolor::BinaryColor};
 
 use crate::{
@@ -77,7 +77,12 @@ fn review_rows(review: &TransactionReview, page: usize) -> [String; 6] {
         }
     } else {
         rows = [
-            "Sign? Amounts in sat".into(),
+            if cfg!(feature = "test-mode") {
+                "TEST Sign? (sat)"
+            } else {
+                "Sign? Amounts in sat"
+            }
+            .into(),
             format!("In {}", review.total_input_sat),
             format!("Out {}", review.total_output_sat),
             format!("Fee {}", review.fee_sat),
@@ -137,6 +142,7 @@ impl HomeScreen {
             Text::new(c, &FONT_6X10),
             Text::new(d, &FONT_6X10),
             Text::new(e, &FONT_6X10),
+            Spacer::default(),
             Text::new(f, &FONT_6X10),
         ))
         .padding(Edges::Horizontal, 4)

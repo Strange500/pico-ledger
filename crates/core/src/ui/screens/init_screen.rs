@@ -9,14 +9,14 @@ use crate::signals::Message;
 use crate::ui::state::AppModel;
 
 #[cfg(not(feature = "test-mode"))]
-const TITLE: &str = "Bip39 Seed Generator";
+const TITLE: &str = "Pico Ledger";
 #[cfg(feature = "test-mode")]
 const TITLE: &str = "UNSAFE TEST MODE";
 
 #[cfg(not(feature = "test-mode"))]
 const INSTRUCTIONS: &str = "Right: start setup";
 #[cfg(feature = "test-mode")]
-const INSTRUCTIONS: &str = "Public keys! PIN 00000000. Never fund.";
+const INSTRUCTIONS: &str = "Never fund. R: Setup";
 
 pub struct InitScreen;
 

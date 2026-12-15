@@ -17,7 +17,6 @@ const WRONG: [&str; 8] = ["8"; 8];
 #[derive(Default)]
 struct Recorder {
     commands: Vec<SignerMessage>,
-    activity: usize,
     full: bool,
 }
 impl Effects for Recorder {
@@ -27,9 +26,6 @@ impl Effects for Recorder {
         }
         self.commands.push(command);
         Ok(())
-    }
-    fn activity(&mut self) {
-        self.activity += 1;
     }
 }
 
@@ -133,8 +129,25 @@ fn password_entry_wraps_and_emits_generate_once_complete() {
         effects.commands,
         [SignerMessage::GenerateSeed { password: ["0"; 8] }]
     );
-    assert_eq!(effects.activity, 11);
 }
+#[test]
+fn pin_entry_can_erase_a_committed_digit() {
+    let mut app = AppModel::Init(InitScreen::new());
+    let mut effects = Recorder::default();
+    app.update(Message::Next, &mut effects);
+    app.update(Message::Back, &mut effects);
+    app.update(Message::Select, &mut effects);
+    app.update(Message::Next, &mut effects);
+    app.update(Message::Select, &mut effects);
+    for _ in 0..8 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert_eq!(
+        effects.commands,
+        [SignerMessage::GenerateSeed { password: ["0"; 8] }]
+    );
+}
+
 #[test]
 fn full_queue_keeps_password_screen_for_retry() {
     let mut app = AppModel::Init(InitScreen::new());
@@ -225,11 +238,18 @@ fn psbt_review_requires_final_two_button_confirmation() {
         total_input_sat: 100_000,
         total_output_sat: 99_000,
         fee_sat: 1_000,
-        outputs: vec![crate::psbt::ReviewedOutput {
-            address: "tb1qrecipient".into(),
-            amount_sat: 99_000,
-            is_change: false,
-        }],
+        outputs: vec![
+            crate::psbt::ReviewedOutput {
+                address: "tb1qrecipient".into(),
+                amount_sat: 90_000,
+                is_change: false,
+            },
+            crate::psbt::ReviewedOutput {
+                address: "tb1qchange".into(),
+                amount_sat: 9_000,
+                is_change: true,
+            },
+        ],
     };
     let mut app = AppModel::Home(crate::ui::screens::home_screen::HomeScreen::new());
     let mut effects = Recorder::default();
@@ -241,7 +261,8 @@ fn psbt_review_requires_final_two_button_confirmation() {
         &mut effects,
     );
     app.update(Message::Select, &mut effects);
-    for _ in 0..3 {
+    assert_eq!(app.inactivity_timeout().unwrap().as_secs(), 120);
+    for _ in 0..4 {
         app.update(Message::Next, &mut effects);
     }
     assert!(effects.commands.is_empty());

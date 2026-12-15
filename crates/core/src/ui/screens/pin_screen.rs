@@ -1,5 +1,5 @@
 use alloc::format;
-use buoyant::view::{padding::Edges, prelude::*, Text, VStack, View};
+use buoyant::view::{padding::Edges, prelude::*, Spacer, Text, VStack, View};
 use embedded_graphics::mono_font::ascii::{FONT_10X20, FONT_6X10};
 use embedded_graphics::pixelcolor::BinaryColor;
 
@@ -52,6 +52,7 @@ impl PinScreen {
             Text::new(hint, &FONT_6X10),
             Text::new(progress, &FONT_6X10),
             Text::new(selection, &FONT_10X20),
+            Spacer::default(),
             Text::new("L/R: Pick  Both: OK", &FONT_6X10),
         ))
         .padding(Edges::Horizontal, 4)

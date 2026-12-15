@@ -23,6 +23,50 @@ async fn respond(request_id: u16, result: Result<alloc::vec::Vec<u8>, &'static s
         .await;
 }
 
+async fn complete_request(
+    pending: &mut Option<PendingRequest>,
+    command: SignerMessage,
+    wallet: &Wallet,
+    trng: &mut Trng<'static, TRNG>,
+) {
+    let Some(request) = pending.as_ref() else {
+        return;
+    };
+    let request_id = request.id;
+    let matches_request = match (&request.approval, &command) {
+        (
+            Approval::Transaction(_),
+            SignerMessage::ApprovePsbt { request_id: id }
+            | SignerMessage::RejectPsbt { request_id: id },
+        )
+        | (
+            Approval::Descriptor(_),
+            SignerMessage::ApproveDescriptor { request_id: id }
+            | SignerMessage::RejectDescriptor { request_id: id },
+        ) => *id == request_id,
+        _ => false,
+    };
+    if !matches_request {
+        return;
+    }
+    let Some(request) = pending.take() else {
+        return;
+    };
+    let result = match (request.approval, command) {
+        (Approval::Transaction(prepared), SignerMessage::ApprovePsbt { .. }) => {
+            let mut randomness = [0; 32];
+            trng.fill_bytes(&mut randomness).await;
+            prepared.sign(wallet, &mut randomness)
+        }
+        (Approval::Descriptor(descriptor), SignerMessage::ApproveDescriptor { .. }) => {
+            Ok(descriptor.into_bytes())
+        }
+        (Approval::Transaction(_), _) => Err("Transaction rejected on device"),
+        (Approval::Descriptor(_), _) => Err("Descriptor export rejected on device"),
+    };
+    respond(request_id, result).await;
+}
+
 #[embassy_executor::task]
 pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
     #[cfg(feature = "test-mode")]
@@ -108,44 +152,7 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
                     Err(error) => respond(request_id, Err(error)).await,
                 }
             }
-            command => {
-                let Some(request) = pending.as_ref() else {
-                    continue;
-                };
-                let request_id = request.id;
-                let matches_request = match (&request.approval, &command) {
-                    (
-                        Approval::Transaction(_),
-                        SignerMessage::ApprovePsbt { request_id: id }
-                        | SignerMessage::RejectPsbt { request_id: id },
-                    )
-                    | (
-                        Approval::Descriptor(_),
-                        SignerMessage::ApproveDescriptor { request_id: id }
-                        | SignerMessage::RejectDescriptor { request_id: id },
-                    ) => *id == request_id,
-                    _ => false,
-                };
-                if !matches_request {
-                    continue;
-                }
-                let Some(request) = pending.take() else {
-                    continue;
-                };
-                let result = match (request.approval, command) {
-                    (Approval::Transaction(prepared), SignerMessage::ApprovePsbt { .. }) => {
-                        let mut randomness = [0; 32];
-                        trng.fill_bytes(&mut randomness).await;
-                        prepared.sign(&wallet, &mut randomness)
-                    }
-                    (Approval::Descriptor(descriptor), SignerMessage::ApproveDescriptor { .. }) => {
-                        Ok(descriptor.into_bytes())
-                    }
-                    (Approval::Transaction(_), _) => Err("Transaction rejected on device"),
-                    (Approval::Descriptor(_), _) => Err("Descriptor export rejected on device"),
-                };
-                respond(request_id, result).await;
-            }
+            command => complete_request(&mut pending, command, &wallet, &mut trng).await,
         }
     }
 }

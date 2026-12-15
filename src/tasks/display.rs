@@ -113,5 +113,4 @@ impl pico_ledger_core::signals::Effects for FirmwareEffects {
             .try_send(command)
             .map_err(|_| pico_ledger_core::signals::CommandQueueFull)
     }
-    fn activity(&mut self) {}
 }

@@ -29,7 +29,6 @@ impl AppModel {
     }
 
     pub fn update(&mut self, message: Message, effects: &mut impl crate::signals::Effects) {
-        effects.activity();
         log::info!("Received message: ");
         if let Message::PsbtReview { request_id, .. } = &message {
             if !matches!(self, AppModel::Home(_)) {
