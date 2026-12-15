@@ -37,16 +37,16 @@ fn timing_and_replacement(review: &TransactionReview) -> &'static str {
             .copied()
             .map(Sequence::from_consensus)
     };
-    let absolute_delay =
+    let absolute_lock =
         review.lock_time != 0 && sequences().any(|sequence| sequence.enables_absolute_lock_time());
-    let relative_delay = review.version >= 2
+    let relative_lock = review.version >= 2
         && sequences().any(|sequence| {
             sequence.is_relative_lock_time() && sequence.to_consensus_u32() & 0xffff != 0
         });
     let replacement = sequences().any(|sequence| sequence.is_rbf());
-    match (absolute_delay || relative_delay, replacement) {
-        (true, true) => "Delay + replacement",
-        (true, false) => "Has a spending delay",
+    match (absolute_lock || relative_lock, replacement) {
+        (true, true) => "Lock + replacement",
+        (true, false) => "Time lock set",
         (false, true) => "Signals replacement",
         (false, false) => "",
     }
@@ -250,7 +250,7 @@ mod tests {
     use bitcoin::{hashes::Hash, Txid};
 
     #[test]
-    fn confirmation_reports_effective_locks_and_replacement() {
+    fn confirmation_reports_lock_conditions_and_replacement() {
         let mut review = TransactionReview {
             txid: Txid::all_zeros(),
             version: 2,
@@ -264,12 +264,12 @@ mod tests {
         };
         assert_eq!(timing_and_replacement(&review), "");
         review.sequences[0] = Sequence::ENABLE_LOCKTIME_NO_RBF.to_consensus_u32();
-        assert_eq!(timing_and_replacement(&review), "Has a spending delay");
+        assert_eq!(timing_and_replacement(&review), "Time lock set");
         review.lock_time = 0;
         review.sequences[0] = Sequence::ENABLE_RBF_NO_LOCKTIME.to_consensus_u32();
         assert_eq!(timing_and_replacement(&review), "Signals replacement");
         review.sequences[0] = 4;
-        assert_eq!(timing_and_replacement(&review), "Delay + replacement");
+        assert_eq!(timing_and_replacement(&review), "Lock + replacement");
         review.version = 1;
         assert_eq!(timing_and_replacement(&review), "Signals replacement");
     }

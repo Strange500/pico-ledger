@@ -27,7 +27,4 @@ Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 
 
 The host tests, cross-builds, and software OLED render have been exercised for PR #24. A physical Pico is still needed to verify button timing, the OLED, USB signing and rejection end to end.
 
-## PR #24 review follow-ups
-
-- On hardware, check that an expired approval is cancelled and that a request queued at the lock deadline cannot extend that deadline.
-- Verify absolute and relative lock wording. An offline signer can identify a transaction's lock conditions but cannot determine from the PSBT whether the chain has already satisfied them.
+On hardware, also check that an expired approval is cancelled and that queued requests cannot extend an expired lock deadline.
