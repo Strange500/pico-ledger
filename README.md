@@ -14,7 +14,7 @@ Bare-metal Bitcoin hardware wallet firmware for the **Raspberry Pi Pico 2 W** (R
 - **SWD RTT Logging**: Simultaneously streams logs over SWD via `defmt-rtt` when using a debug probe like `probe-rs`.
 - **Portable Core**: Host-tested wallet logic and UI state shared with the firmware.
 - **PSBT v0 Backend**: Strict testnet BIP84/P2WPKH validation, on-device transaction review, physical confirmation, and partial signing.
-- **Reproducible Nix Environment**: Complete Nix flake providing `picotool`, `tio`, `probe-rs`, `flip-link`, Wokwi simulation, and cross-compilation toolchains.
+- **Reproducible Nix Environment**: Complete Nix flake providing `picotool`, `tio`, `probe-rs`, `flip-link`, and cross-compilation toolchains.
 
 ---
 
@@ -94,7 +94,6 @@ This will automatically:
 | `flash-watch` | `nix run .#flash-watch` | Flashes firmware and immediately attaches live USB logs |
 | `flash-pico` | `nix run .#flash` | Builds, converts, and flashes firmware to Pico 2 W |
 | `watch-logs` | `nix run .#logs` | Connects `tio` to `/dev/ttyACM*` to view live logs without flashing |
-| `wokwi-cli` | `nix run .#wokwi-cli` | Runs simulation via Wokwi CLI |
 
 ---
 
@@ -315,9 +314,7 @@ pico-ledger/
 │   │   └── wifi.rs           # CYW43 co-processor runner (drives onboard LED)
 ├── build.rs                  # Linker script search path setup
 ├── memory.x                  # RP2350 Flash and RAM layout with boot headers
-├── flake.nix                 # Nix development shell and automated flash scripts
-├── diagram.json              # Wokwi simulation hardware wiring
-└── wokwi.toml                # Wokwi project configuration
+└── flake.nix                 # Nix development shell and automated flash scripts
 ```
 
 ---
