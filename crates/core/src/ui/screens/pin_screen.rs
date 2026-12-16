@@ -7,6 +7,7 @@ use embedded_graphics::pixelcolor::BinaryColor;
 use crate::signals::{Effects, Message, SignerMessage};
 use crate::ui::screens::loading_screen::{LoadingReason, LoadingScreen};
 use crate::ui::state::AppModel;
+use crate::wallet::TEST_MODE_PASSWORD;
 
 const DIGITS: [&str; 10] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const ERASE: usize = DIGITS.len();
@@ -38,13 +39,20 @@ impl PinScreen {
     }
 
     pub fn view(&self, creating: bool) -> impl View<BinaryColor, AppModel> + use<> {
-        let (title, hint) = match (creating, self.first_entry.is_some(), self.error) {
+        let (title, mut hint) = match (creating, self.first_entry.is_some(), self.error) {
             (true, true, _) => ("Confirm code", "Enter the same code"),
             (true, false, true) => ("Set code", "Codes did not match"),
             (true, false, false) => ("Set code", "Needed for recovery"),
             (false, _, true) => ("Unlock", "Wrong code. Retry."),
             (false, _, false) => ("Unlock", "Enter 8-digit code"),
         };
+        if cfg!(feature = "test-mode") {
+            hint = if self.error {
+                "Retry with 00000000"
+            } else {
+                "Use 00000000"
+            };
+        }
         let selection = if self.entered == self.digits.len() {
             "Retry"
         } else {
@@ -89,6 +97,10 @@ impl PinScreen {
                 if self.entered == self.digits.len() {
                     let password = self.digits;
                     let (command, reason) = if creating {
+                        if cfg!(feature = "test-mode") && password != TEST_MODE_PASSWORD {
+                            *self = Self::with_error();
+                            return None;
+                        }
                         match self.first_entry {
                             None => {
                                 *self = Self {
