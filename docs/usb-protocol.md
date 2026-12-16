@@ -52,6 +52,10 @@ transaction and creates change at `m/84'/1'/0'/1/change-index`. The amount and f
 specified in satoshis. If the input exactly equals amount plus fee, no change output is
 created.
 
+The builder checks the firmware's structural limits before writing the PSBT. This
+includes the size budget for signatures and the 32-output cap on the previous
+transaction. The device still performs full validation before signing.
+
 The builder cannot determine whether the funding output is confirmed or still unspent.
 Check that state with your testnet node or block explorer before constructing the PSBT.
 

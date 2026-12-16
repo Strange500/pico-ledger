@@ -187,7 +187,9 @@ pub fn build(request: &BuildRequest<'_>) -> Result<Vec<u8>, Box<dyn Error>> {
     if let Some((key, source)) = change {
         psbt.outputs[1].bip32_derivation.insert(key, source);
     }
-    Ok(psbt.serialize())
+    let bytes = psbt.serialize();
+    pico_ledger_core::psbt::check_structure(&bytes)?;
+    Ok(bytes)
 }
 
 /// Builds a synthetic, non-broadcastable transaction for exercising the complete
@@ -295,6 +297,33 @@ mod tests {
             Address::from_script(&input_script, Network::Testnet)
                 .unwrap()
                 .to_string()
+        );
+    }
+
+    #[test]
+    fn builder_enforces_firmware_previous_transaction_limit() {
+        let fixture = test_fixture().unwrap();
+        let mut previous: Transaction =
+            deserialize(&decode_hex(&fixture.previous_transaction_hex).unwrap()).unwrap();
+        let build_for = |previous: &Transaction| {
+            build(&BuildRequest {
+                descriptor: &fixture.descriptor,
+                previous_transaction_hex: &bitcoin::consensus::encode::serialize_hex(previous),
+                vout: 0,
+                input_index: 0,
+                recipient: &fixture.recipient_address,
+                amount_sat: 90_000,
+                fee_sat: 1_000,
+                change_index: 0,
+            })
+        };
+        let output = previous.output[0].clone();
+        previous.output.resize(32, output.clone());
+        assert!(build_for(&previous).is_ok());
+        previous.output.push(output);
+        assert_eq!(
+            build_for(&previous).unwrap_err().to_string(),
+            "Output limit exceeded"
         );
     }
 
