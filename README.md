@@ -37,26 +37,7 @@ Bare-metal Bitcoin hardware wallet firmware for the **Raspberry Pi Pico 2 W** (R
 
 ---
 
-## To-Do List & Roadmap
-
-### Reliability & Code Audit ([#12](https://github.com/Strange500/pico-ledger/issues/12))
-- [ ] **OLED I2C Fault Tolerance**: Handle I2C flush transmission errors gracefully without panicking the MCU (`src/tasks/display.rs`).
-- [ ] **Cryptographic Self-Test Enforcement**: Halt or enter safe panic mode on boot if BIP-39 test vector validation fails (`src/main.rs`).
-- [ ] **Display Event Wiring**: Connect `WORD_SIGNAL` and UI state updates so generated seed phrases render on the OLED display (`src/tasks/display.rs`).
-- [ ] **Button & LED Interaction**: Wire `BUTTON_SIGNAL` to LED control to allow toggling or deactivating status blinking.
-- [ ] **Full BIP-39 Checksum Pipeline**: Replace single-word modulo sampling with 128/256-bit entropy extraction and SHA-256 checksum derivation (`src/tasks/rng.rs`).
-- [ ] **Workspace & Simulator Fix**: Isolate `crates/ui` in cargo workspace configuration so `cargo check-ui` and desktop simulation run reliably.
-- [ ] **Zero-Allocation BIP-39 & Memory Security**: Remove 128 KB heap reservation by converting BIP-39 to zero-alloc fixed arrays, and zeroize secret entropy in RAM.
-- [ ] **UI Deduplication**: Share common screen views between bare-metal firmware and desktop simulator.
-- [ ] **Display Frame Rate Limiter**: Add frame interval pacing to prevent 100% CPU utilization during UI animations.
-
-### Hardware Wallet Milestones
-- [ ] **Step 3 — Entropy + BIP-39 Mnemonic Generation** ([#5](https://github.com/Strange500/pico-ledger/issues/5)): Secure TRNG sampling, seed generation, and 12/24-word pagination.
-- [ ] **Step 4 — BIP-32 Hierarchical Key Derivation** ([#6](https://github.com/Strange500/pico-ledger/issues/6)): Master key derivation and child key generation (secp256k1).
-- [ ] **Step 5 — Bech32 / P2WPKH Address Derivation** ([#7](https://github.com/Strange500/pico-ledger/issues/7)): Native SegWit address calculation and QR / on-screen validation.
-- [ ] **Step 6 — Transaction Signing** ([#8](https://github.com/Strange500/pico-ledger/issues/8)): Single-input / single-output Bitcoin transaction signing.
-- [ ] **Step 7 — Milestone: Offline Signer (PSBT)** ([#9](https://github.com/Strange500/pico-ledger/issues/9)): Parse Partially Signed Bitcoin Transactions (PSBT) and require manual button confirmation.
-- [ ] **Step 8 — Host Communication Protocol** ([#10](https://github.com/Strange500/pico-ledger/issues/10)): Framing and transport protocol over USB serial (CDC-ACM).
+See [project memory](memory/INDEX.md) for current decisions and open verification work.
 
 ---
 
@@ -101,10 +82,11 @@ This will automatically:
 
 ### Run Unit Tests
 
-The workspace contains two crates:
+The workspace contains three crates:
 
 - `pico-ledger`: RP2350 firmware, hardware drivers, Embassy tasks and channel adapters.
 - `pico-ledger-core` (`crates/core`): `no_std` + `alloc` wallet logic, messages and portable UI views/state. It has no hardware runtime dependency.
+- `pico-ledger-cli` (`crates/host`): USB client, PSBT builder, and deterministic test fixture.
 
 Run the core unit tests on the host (no Pico or simulator required):
 
@@ -117,8 +99,7 @@ cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu
 Tests cover cryptographic vectors, encryption failures, lock/unlock and signing,
 password entry, command backpressure and screen navigation. Firmware supplies
 TRNG entropy and unique random nonces; tests supply deterministic inputs.
-The `Effects` interface adapts UI commands and activity notifications to firmware
-channels or a test recorder.
+The `Effects` interface adapts UI commands to firmware channels or a test recorder.
 
 Keep firmware compilation as a separate check:
 
@@ -145,8 +126,8 @@ nix develop
 flash-pico --features test-mode
 ```
 
-On the Pico, press the right button to start setup. Select digit `0` eight times with
-both buttons, and repeat on the confirmation screen. Then advance through the
+On the Pico, press the right button to start setup. Enter the displayed test code
+`00000000` by pressing both buttons eight times, and repeat on the confirmation screen. Then advance through the
 deterministic seed phrase with the right button.
 The wallet is now unlocked with this fixed receive address:
 
@@ -300,17 +281,18 @@ pico-ledger/
 ├── .cargo/
 │   └── config.toml           # Cross-compilation target, runner, and linker configurations
 ├── crates/
-│   └── core/                 # Portable wallet, UI, messages, and host unit tests
+│   ├── core/                 # Portable wallet, UI, messages, and tests
+│   └── host/                 # Host CLI and fixture builder
 ├── firmware/
 │   └── nvram_rp2040.bin      # CYW43439 NVRAM parameter binary blob
 ├── src/
 │   ├── main.rs               # Async entry point and Embassy task spawner
-│   ├── signals.rs            # Inter-task signals (BUTTON_SIGNAL, WORD_SIGNAL)
+│   ├── signals.rs            # Inter-task queues and display state
 │   ├── tasks/
-│   │   ├── button.rs         # GP2 debounced button detection task
+│   │   ├── button.rs         # GP2 and GP3 debounced button input
 │   │   ├── display.rs        # SSD1306 OLED display async rendering task
 │   │   ├── signer.rs         # TRNG and wallet core adapter
-│   │   ├── usb.rs            # USB CDC-ACM serial logger task
+│   │   ├── usb.rs            # USB CDC-ACM logging and signing protocol
 │   │   └── wifi.rs           # CYW43 co-processor runner (drives onboard LED)
 ├── build.rs                  # Linker script search path setup
 ├── memory.x                  # RP2350 Flash and RAM layout with boot headers
