@@ -17,7 +17,7 @@ cargo test --locked -p pico-ledger-core -p pico-ledger-cli --target x86_64-unkno
 
 ## Verify USB signing on a Pico
 
-Follow the [deterministic hardware test in the README](../README.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.
+Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.
 
 Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. Start setup with the right button, enter and confirm the eight-zero code with both buttons, and advance through the backup words with the right button. If the device locks, re-enter the code and retry the sign command.
 

@@ -7,7 +7,7 @@ different order, so use the `ping` command to identify the protocol interface.
 
 For a no-funds, reproducible hardware walkthrough, use the repository's explicitly
 unsafe deterministic firmware and fixture generator described in
-[`README.md`](../README.md#deterministic-hardware-test-mode). The generated PSBT exercises
+[the development guide](development.md#deterministic-hardware-test-mode). The generated PSBT exercises
 this complete transport and signing protocol but cannot be broadcast.
 
 ```bash
