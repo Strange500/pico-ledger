@@ -33,8 +33,9 @@ On hardware, also check that an expired approval is cancelled and that queued re
 
 Ponytail audit of the tree merged at `1abc02c`. Keep these checks with the relevant fixes.
 
-- Check that interrupted USB transfers and abandoned approvals allow a clean retry on the same powered Pico.
-- Check that CLI output commands preserve existing destinations. The audit confirmed that `make-psbt` replaces an existing scratch output.
+- On a powered Pico, verify that closing and reopening the serial port after an interrupted transfer or abandoned approval allows a fresh request and clears the old approval.
+- The CLI regression test checks that an existing output remains intact. The UI regression test checks that a cancelled approval cannot be confirmed and an older cancellation does not affect a newer request.
+
 ## Regression coverage from the audit
 
 - The CLI and firmware share the PSBT structural check. The CLI test accepts 32 outputs in a previous transaction and rejects 33.

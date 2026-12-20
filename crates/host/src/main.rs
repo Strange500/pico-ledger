@@ -5,7 +5,7 @@ use pico_ledger_core::{
 use std::{
     env, fs,
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::Path,
     process::ExitCode,
     time::Duration,
 };
@@ -25,10 +25,15 @@ fn usage(program: &str) {
     eprintln!("    <recipient> <amount-sat> <fee-sat> <change-index> <output.psbt>");
 }
 
-fn write_new(path: PathBuf, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+fn write_new(path: impl AsRef<Path>, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     use std::fs::OpenOptions;
 
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    let path = path.as_ref();
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))?;
     file.write_all(bytes)?;
     Ok(())
 }
@@ -42,6 +47,18 @@ fn send(
     let mut port = serialport::new(port_name, 115_200)
         .timeout(Duration::from_secs(300))
         .open()?;
+    port.write_data_terminal_ready(true)?;
+    let result = exchange(&mut *port, kind, payload, payload_len);
+    let _ = port.write_data_terminal_ready(false);
+    result
+}
+
+fn exchange(
+    port: &mut dyn serialport::SerialPort,
+    kind: Kind,
+    payload: &[u8],
+    payload_len: u32,
+) -> Result<(Header, Vec<u8>), Box<dyn std::error::Error>> {
     port.write_all(
         &Header {
             kind,
@@ -53,7 +70,7 @@ fn send(
     port.flush()?;
 
     if kind == Kind::SignPsbt {
-        let (ready, ready_payload) = read_response(&mut *port)?;
+        let (ready, ready_payload) = read_response(port)?;
         if ready.kind == Kind::Error {
             return Err(String::from_utf8_lossy(&ready_payload).into_owned().into());
         }
@@ -65,7 +82,7 @@ fn send(
         port.flush()?;
     }
 
-    read_response(&mut *port)
+    read_response(port)
 }
 
 fn read_response(
@@ -154,7 +171,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             fee_sat: args[8].parse()?,
             change_index: args[9].parse()?,
         })?;
-        fs::write(&args[10], psbt)?;
+        write_new(&args[10], &psbt)?;
         println!("unsigned PSBT written to {}", args[10]);
         return Ok(());
     }
@@ -180,7 +197,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return Err("Unexpected descriptor response".into());
             }
             core::str::from_utf8(&descriptor)?;
-            fs::write(&args[4], descriptor)?;
+            write_new(&args[4], &descriptor)?;
             println!("watch-only descriptor written to {}", args[4]);
         }
         "sign" if (5..=6).contains(&args.len()) => {
@@ -198,7 +215,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let output = args
                 .get(5)
                 .map_or_else(|| Path::new("signed.psbt"), Path::new);
-            fs::write(output, payload)?;
+            write_new(output, &payload)?;
             println!("signed PSBT written to {}", output.display());
         }
         _ => {
@@ -216,5 +233,32 @@ fn main() -> ExitCode {
             eprintln!("error: {error}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_to_replace_an_existing_output() {
+        let directory = env::temp_dir().join(format!(
+            "pico-ledger-output-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir(&directory).unwrap();
+        let path = directory.join("saved.psbt");
+        write_new(&path, b"previous output").unwrap();
+        let result = write_new(&path, b"replacement");
+        let contents = fs::read(&path).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+
+        let error = result.unwrap_err().downcast::<io::Error>().unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(contents, b"previous output");
     }
 }
