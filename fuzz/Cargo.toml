@@ -1,0 +1,21 @@
+[package]
+name = "pico-ledger-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pico-ledger-core = { path = "../crates/core" }
+
+[[bin]]
+name = "psbt_structure"
+path = "fuzz_targets/psbt_structure.rs"
+test = false
+doc = false
+bench = false

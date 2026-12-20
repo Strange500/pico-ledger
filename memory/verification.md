@@ -15,6 +15,19 @@ For the portable core and CLI suite, run:
 cargo test --locked -p pico-ledger-core -p pico-ledger-cli --target x86_64-unknown-linux-gnu
 ```
 
+## Fuzz PSBT structural parsing
+
+The `fuzz/psbt_structure` target passes arbitrary bytes to the core PSBT
+structural checker. Install nightly and cargo-fuzz as described in
+[`fuzz/README.md`](../fuzz/README.md), then run a continuous campaign with
+`cargo +nightly fuzz run psbt_structure`. For a short smoke campaign, use
+`cargo +nightly fuzz run psbt_structure -- -max_total_time=30`.
+
+The harness checks that arbitrary bytes do not crash the structural parser.
+It does not yet fuzz transaction authorization or signing, which require valid
+wallet state and a confirmation flow. CI runs a 30-second smoke campaign on
+pushes and pull requests in the `PSBT Fuzz Smoke Test` job.
+
 ## Verify a backup
 
 Run the [recovery check](../docs/development.md#backup-and-recovery-check). The host

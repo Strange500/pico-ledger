@@ -10,6 +10,19 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  fuzz:
+    name: PSBT Fuzz Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: llvm-tools-preview
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Fuzz PSBT structural parsing
+        run: cargo +nightly fuzz run psbt_structure -- -max_total_time=30
+
   test:
     name: Unit Tests (Host)
     runs-on: ubuntu-latest

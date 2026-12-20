@@ -1,5 +1,6 @@
 [workspace]
 members = [".", "crates/core", "crates/host"]
+exclude = ["fuzz"]
 default-members = ["."]
 resolver = "2"
 
