@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="680" viewBox="0 0 1080 680" role="img" aria-labelledby="title desc">
+  <title id="title">Pico Ledger wiring diagram</title>
+  <desc id="desc">Connect the left button between GP3, physical pin 5, and ground. Connect the right button between GP2, pin 4, and ground. Connect the SSD1306 OLED SDA to GP4, pin 6, SCL to GP5, pin 7, VCC to 3V3 pin 36, and GND to pin 38. Connect the Pico USB port to the host computer.</desc>
+  <defs>
+    <style>
+      .label { font: 600 17px 'Inter', 'Segoe UI', sans-serif; fill: #202b3b; }
+      .small { font: 14px 'Inter', 'Segoe UI', sans-serif; fill: #58677a; }
+      .pin { font: 600 13px 'Inter', 'Segoe UI', sans-serif; fill: #e8f0fa; }
+      .wire { fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </defs>
+  <rect width="1080" height="680" rx="24" fill="#f2f5f9"/>
+  <rect x="24" y="24" width="1032" height="632" rx="20" fill="#fff" stroke="#dce4ee" stroke-width="2"/>
+
+  <!-- USB host connection -->
+  <rect x="407" y="49" width="266" height="76" rx="14" fill="#e9f1fb" stroke="#b8cce3" stroke-width="2"/>
+  <rect x="432" y="68" width="38" height="30" rx="4" fill="#3b5878"/>
+  <path d="M440 75h22v16h-22z" fill="#e9f1fb"/>
+  <text x="489" y="80" class="label">Host computer</text>
+  <text x="489" y="104" class="small">USB data + power</text>
+  <path d="M540 125v31" class="wire" stroke="#687b91"/>
+  <text x="552" y="147" class="small">USB</text>
+
+  <!-- Button block -->
+  <rect x="55" y="212" width="262" height="260" rx="16" fill="#f9fbfe" stroke="#cfd9e6" stroke-width="2"/>
+  <text x="82" y="249" class="label">2 × normally open buttons</text>
+  <text x="82" y="274" class="small">Each button connects GPIO to GND</text>
+  <circle cx="112" cy="333" r="7" fill="#c94f4f"/>
+  <circle cx="207" cy="333" r="7" fill="#25384e"/>
+  <path d="M119 330l55-24" stroke="#25384e" stroke-width="5" stroke-linecap="round"/>
+  <text x="88" y="367" class="label">Left</text>
+  <text x="88" y="389" class="small">GP3 · pin 5</text>
+  <text x="197" y="367" class="label">GND</text>
+  <circle cx="112" cy="429" r="7" fill="#e59b36"/>
+  <circle cx="207" cy="429" r="7" fill="#25384e"/>
+  <path d="M119 426l55-24" stroke="#25384e" stroke-width="5" stroke-linecap="round"/>
+  <text x="88" y="453" class="label">Right</text>
+  <text x="88" y="475" class="small">GP2 · pin 4</text>
+
+  <!-- OLED block -->
+  <rect x="763" y="203" width="260" height="340" rx="16" fill="#f9fbfe" stroke="#cfd9e6" stroke-width="2"/>
+  <text x="794" y="240" class="label">SSD1306 OLED</text>
+  <text x="794" y="264" class="small">128 × 64 · I²C</text>
+  <rect x="798" y="285" width="188" height="111" rx="10" fill="#182636"/>
+  <rect x="808" y="295" width="168" height="91" rx="4" fill="#263a50"/>
+  <path d="M824 316h72M824 330h121M824 344h92M824 358h54" stroke="#b7d4ce" stroke-width="5" stroke-linecap="round"/>
+  <text x="793" y="427" class="small">VCC  3V3 · pin 36</text>
+  <text x="793" y="451" class="small">GND  pin 38</text>
+  <text x="793" y="475" class="small">SDA  GP4 · pin 6</text>
+  <text x="793" y="499" class="small">SCL  GP5 · pin 7</text>
+
+  <!-- Pico board -->
+  <rect x="404" y="158" width="272" height="425" rx="26" fill="#287a59" stroke="#18583f" stroke-width="3"/>
+  <rect x="488" y="143" width="104" height="31" rx="8" fill="#b9c5d0" stroke="#7c8996" stroke-width="2"/>
+  <rect x="512" y="151" width="56" height="14" rx="4" fill="#47596b"/>
+  <circle cx="540" cy="222" r="30" fill="#1e664a" stroke="#65a183" stroke-width="2"/>
+  <text x="540" y="228" text-anchor="middle" class="pin">RP2350</text>
+  <text x="540" y="278" text-anchor="middle" style="font:700 19px 'Inter','Segoe UI',sans-serif; fill:#fff">Raspberry Pi</text>
+  <text x="540" y="302" text-anchor="middle" style="font:600 16px 'Inter','Segoe UI',sans-serif; fill:#d8f0e2">Pico 2 W</text>
+  <text x="540" y="553" text-anchor="middle" class="pin">Pin numbers are physical header pins</text>
+
+  <!-- Pin blocks on the Pico header -->
+  <g fill="#102d23" stroke="#a8d1bc" stroke-width="1.5">
+    <circle cx="404" cy="345" r="8"/><circle cx="404" cy="377" r="8"/>
+    <circle cx="404" cy="409" r="8"/><circle cx="404" cy="441" r="8"/>
+    <circle cx="404" cy="505" r="8"/><circle cx="404" cy="537" r="8"/>
+    <circle cx="676" cy="345" r="8"/><circle cx="676" cy="377" r="8"/>
+    <circle cx="676" cy="409" r="8"/><circle cx="676" cy="441" r="8"/>
+  </g>
+  <g class="pin" text-anchor="start">
+    <text x="420" y="350">GP3 · pin 5</text><text x="420" y="382">GP2 · pin 4</text>
+    <text x="420" y="414">GP4 · pin 6</text><text x="420" y="446">GP5 · pin 7</text>
+    <text x="420" y="510">3V3 · pin 36</text><text x="420" y="542">GND · pin 38</text>
+  </g>
+  <g class="pin">
+    <text x="687" y="350">USB</text><text x="687" y="382">GPIO</text>
+    <text x="687" y="414">GPIO</text><text x="687" y="446">GPIO</text>
+  </g>
+
+  <!-- GPIO wires: red and orange buttons, blue I2C, red power, black shared ground -->
+  <path d="M404 345H352V333H112" class="wire" stroke="#d55353"/>
+  <path d="M404 377H368V429H112" class="wire" stroke="#e59b36"/>
+  <path d="M676 409H719V510H748V475H763" class="wire" stroke="#3294d0"/>
+  <path d="M676 441H734V530H748V499H763" class="wire" stroke="#7857c5"/>
+  <path d="M404 505H350V192H742V427H763" class="wire" stroke="#d55353"/>
+  <path d="M404 537H334V600H742V451H763" class="wire" stroke="#273547"/>
+  <path d="M334 600V487H207V429" class="wire" stroke="#273547"/>
+  <path d="M334 600V487H207V333" class="wire" stroke="#273547"/>
+
+  <!-- Pin labels on wire runs -->
+  <rect x="320" y="316" width="75" height="23" rx="7" fill="#fff" stroke="#eed3d3"/>
+  <text x="357" y="332" text-anchor="middle" class="small">GP3 · pin 5</text>
+  <rect x="320" y="414" width="75" height="23" rx="7" fill="#fff" stroke="#f2dfc1"/>
+  <text x="357" y="430" text-anchor="middle" class="small">GP2 · pin 4</text>
+
+  <!-- Key -->
+  <rect x="55" y="523" width="262" height="89" rx="14" fill="#f9fbfe" stroke="#d7e0eb"/>
+  <text x="78" y="552" class="label">Connections</text>
+  <circle cx="83" cy="580" r="5" fill="#d55353"/><text x="96" y="585" class="small">button / 3V3</text>
+  <circle cx="213" cy="580" r="5" fill="#3294d0"/><text x="226" y="585" class="small">I²C signal</text>
+  <circle cx="83" cy="602" r="5" fill="#273547"/><text x="96" y="607" class="small">common ground</text>
+  <circle cx="213" cy="602" r="5" fill="#7857c5"/><text x="226" y="607" class="small">I²C signal</text>
+</svg>
