@@ -3,21 +3,25 @@
 The fuzz targets exercise parsers in the portable core on a host machine. They
 must accept arbitrary bytes without panicking or reading beyond their bounds.
 
-Install the nightly toolchain and cargo-fuzz, then run the PSBT structural
-parser target from the repository root:
+Install the nightly toolchain and cargo-fuzz, then run either target from the
+repository root:
 
 ```bash
 rustup toolchain install nightly --component llvm-tools-preview
 cargo +nightly install cargo-fuzz
 cargo +nightly fuzz run psbt_structure
+cargo +nightly fuzz run usb_header
+cargo +nightly fuzz run wallet_record
 ```
 
 To run a short local smoke campaign, limit the run to 30 seconds:
 
 ```bash
 cargo +nightly fuzz run psbt_structure -- -max_total_time=30
+cargo +nightly fuzz run usb_header -- -max_total_time=30
+cargo +nightly fuzz run wallet_record -- -max_total_time=30
 ```
 
 When a crash is found, cargo-fuzz writes a reproducer under
-`fuzz/artifacts/psbt_structure/`. Add a regression test for the input and keep
-the artifact when it helps reproduce the issue.
+`fuzz/artifacts/<target>/`. Add a regression test for the input and keep the
+artifact when it helps reproduce the issue.

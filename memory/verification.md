@@ -28,6 +28,16 @@ It does not yet fuzz transaction authorization or signing, which require valid
 wallet state and a confirmation flow. CI runs a 30-second smoke campaign on
 pushes and pull requests in the `PSBT Fuzz Smoke Test` job.
 
+The `fuzz/usb_header` target exercises the fixed-size USB header decoder with
+arbitrary bytes, padding short inputs to a complete header. It checks that
+untrusted header data cannot crash the decoder. CI runs a 30-second smoke
+campaign for this target as part of the fuzz job as well.
+
+The `fuzz/wallet_record` target exercises loading an encrypted wallet record
+from arbitrary bytes padded to the fixed record size. It checks malformed
+record headers and checksums for parser crashes. It does not attempt password
+recovery or fuzz the signing authorization flow.
+
 ## Verify a backup
 
 Run the [recovery check](../docs/development.md#backup-and-recovery-check). The host
