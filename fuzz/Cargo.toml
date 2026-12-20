@@ -28,6 +28,20 @@ doc = false
 bench = false
 
 [[bin]]
+name = "psbt_signing"
+path = "fuzz_targets/psbt_signing.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pin_flow"
+path = "fuzz_targets/pin_flow.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "usb_header"
 path = "fuzz_targets/usb_header.rs"
 test = false
