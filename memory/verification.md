@@ -15,6 +15,13 @@ For the portable core and CLI suite, run:
 cargo test --locked -p pico-ledger-core -p pico-ledger-cli --target x86_64-unknown-linux-gnu
 ```
 
+## Verify a backup
+
+Run the [recovery check](../docs/development.md#backup-and-recovery-check). The host
+test discards the original wallet and re-derives the first receive address from
+synthetic recovery words and the correct code. It also checks that a different
+code derives a different address. Physical firmware still starts fresh after reboot.
+
 ## Verify USB signing on a Pico
 
 Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.

@@ -49,6 +49,27 @@ The workspace has three crates. The [firmware](../src/main.rs) handles hardware 
 
 For a separate firmware build check, run `cargo build --locked -p pico-ledger --release` in the Nix shell. Host tests and cross-builds cover the portable logic and build integration. See the [open hardware checks](../memory/verification.md#open-hardware-checks) for physical validation.
 
+## Backup and recovery check
+
+A reboot clears the Pico wallet. The firmware does not restore a wallet on-device.
+Use the no-funds demo for hardware testing.
+
+Keep the 24 recovery words, in order, and the exact eight-digit code. The code
+also serves as the BIP39 passphrase, including any leading zeroes. A watch-only
+descriptor can derive addresses but cannot restore signing keys.
+
+If testing recovery, record the first receive address, then use a trusted offline
+wallet with the backup words, BIP39 passphrase, and testnet BIP84 path
+`m/84'/1'/0'/0/0`. Verify that the offline wallet derives the same address.
+Keep real recovery words and codes out of commands, logs, and issue reports.
+
+The host suite checks this round trip with synthetic backup data:
+
+```bash
+cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu \
+  wallet_backup_recovers_first_receive_address
+```
+
 ## Deterministic hardware test mode
 
 **The test firmware uses public keys. Never send funds to its addresses.** The sample transaction uses a synthetic input, so it cannot be broadcast.

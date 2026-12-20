@@ -113,6 +113,43 @@ fn descriptor_export_is_watch_only_and_requires_unlock() {
     );
 }
 #[test]
+fn wallet_backup_recovers_first_receive_address() {
+    use bip39::{Language, Mnemonic};
+    use bitcoin::{
+        bip32::{DerivationPath, Xpriv, Xpub},
+        secp256k1::Secp256k1,
+        Address, CompressedPublicKey, Network,
+    };
+
+    let mut wallet = Wallet::default();
+    let words = wallet.generate(&mut [42; 32], &PASSWORD, [7; 12]).unwrap();
+    let descriptor = wallet.account_descriptor(&mut [9; 32]).unwrap();
+    let (_, account) = descriptor.split_once(']').unwrap();
+    let account: Xpub = account.strip_suffix("/<0;1>/*)").unwrap().parse().unwrap();
+    let secp = Secp256k1::new();
+    let receive_path: DerivationPath = "m/0/0".parse().unwrap();
+    let first_receive_key = account.derive_pub(&secp, &receive_path).unwrap().public_key;
+    let original = Address::p2wpkh(&CompressedPublicKey(first_receive_key), Network::Testnet);
+
+    // Re-create the key from the written backup after dropping the original wallet.
+    drop(wallet);
+    let mnemonic = Mnemonic::parse_in_normalized(Language::English, &words.join(" ")).unwrap();
+    let path: DerivationPath = "m/84'/1'/0'/0/0".parse().unwrap();
+    let restored_address = |code: &str| {
+        let seed = mnemonic.to_seed_normalized(code);
+        let master = Xpriv::new_master(Network::Testnet, &seed).unwrap();
+        let receive_key = master
+            .derive_priv(&secp, &path)
+            .unwrap()
+            .private_key
+            .public_key(&secp);
+        Address::p2wpkh(&CompressedPublicKey(receive_key), Network::Testnet)
+    };
+    assert_eq!(restored_address(&PASSWORD.join("")), original);
+    assert_ne!(restored_address(&WRONG.join("")), original);
+}
+
+#[test]
 fn setup_generates_only_after_matching_codes() {
     let mut app = AppModel::Init(InitScreen::new());
     let mut effects = Recorder::default();

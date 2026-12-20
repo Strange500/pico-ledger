@@ -27,10 +27,11 @@ impl InitScreen {
                     if cfg!(feature = "test-mode") {
                         "Never fund this build"
                     } else {
-                        "Bitcoin signer"
+                        "Testnet only"
                     },
                     &FONT_6X10,
                 ),
+                Text::new("Clears on reboot", &FONT_6X10),
             )),
             "R: Start setup",
         )

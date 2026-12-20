@@ -17,6 +17,12 @@ cargo run -p pico-ledger-cli --target x86_64-unknown-linux-gnu -- \
 
 ## Signing
 
+> [!IMPORTANT]
+> Pico Ledger stores the wallet in RAM. Reboot or power loss clears it, and the
+> firmware has no restore screen. Use the no-funds demo first. Before using a
+> funded testnet address, follow the [backup and recovery check](development.md#backup-and-recovery-check)
+> and confirm that an offline recovery wallet reproduces the same receive address.
+
 First export the unlocked wallet's watch-only descriptor. It contains the master
 fingerprint and testnet BIP84 account xpub, covering external and change chains. It does
 not contain private keys or seed material.
