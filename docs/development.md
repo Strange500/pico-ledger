@@ -56,25 +56,35 @@ For a separate firmware build check, run `cargo build --locked -p pico-ledger --
 
 ## Backup and recovery check
 
-Finish the numbered backup screens and press **right** on the last page. The
-Pico writes and verifies the encrypted wallet before opening the home screen.
-After a reboot, the same wallet opens at the lock screen. Enter the same code
-to unlock it. If setup is interrupted before the save commits, setup starts over.
+Copy the numbered backup words and press **right** on the last page. Verify
+words 4, 12, and 24 against your written backup, then press **right** to save.
+Use **left/right** to move between letter choices and **both** to select a
+letter or confirm a complete word. If a word does not match, you can review
+the backup and try again. The Pico writes and verifies the encrypted wallet
+before opening the home screen. After a reboot, enter the same code to unlock.
+If setup is interrupted before the save commits, setup starts over.
 
 Keep the 24 recovery words, in order, and the exact eight-digit code. The code
 also serves as the BIP39 passphrase, including any leading zeroes. A watch-only
 descriptor can derive addresses but cannot restore signing keys.
 
-If testing recovery, record the first receive address, then use a trusted offline
-wallet with the backup words, BIP39 passphrase, and testnet BIP84 path
-`m/84'/1'/0'/0/0`. Verify that the offline wallet derives the same address.
-Keep real recovery words and codes out of commands, logs, and issue reports.
+Record the first receive address before testing recovery. On another Pico
+running regular firmware with no wallet saved, select **Restore** on the welcome
+screen and enter all 24 English words in order. **Undo letter** removes the
+last letter and **Prev word** returns to the previous word for correction.
+**Cancel** returns to the welcome screen. The Pico checks the phrase checksum
+and asks you to enter the original code twice. A different code can produce a
+valid but different wallet. After saving, the device starts locked. Unlock it
+and verify that it reproduces the first receive address at the testnet BIP84
+path `m/84'/1'/0'/0/0`. A compatible trusted offline wallet can also verify
+the backup. Keep real recovery words and codes out of commands, logs, and
+issue reports.
 
 The host suite checks this round trip with synthetic backup data:
 
 ```bash
 cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu \
-  wallet_backup_recovers_first_receive_address
+  restored_wallet_reopens_locked_and_matches_the_original
 ```
 
 ## Storage and power-cycle check
@@ -87,9 +97,9 @@ decrypted wallet state are never written to flash. A corrupt committed record
 stops setup and displays a storage error.
 
 This is a testnet prototype with an eight-digit code and no secure element.
-Keep the written backup even when a wallet is saved. Flash erasure and hardware
-replacement still require recovery in a trusted offline wallet. The Pico has no
-on-device restore screen.
+Keep the written backup even when a wallet is saved. Restore is available on an
+empty regular wallet slot. A device with a saved wallet opens on the unlock
+screen and there is no reset or overwrite action in the UI.
 
 On a physical Pico, complete setup in the standard build and export a watch-only
 descriptor or record its first receive address. Power-cycle the board. Verify
@@ -118,7 +128,7 @@ completes does not leave an unlocked or partially saved wallet accessible.
      --port /dev/ttyACM1 ping
    ```
 
-3. On a fresh test slot, press **right** to start setup. Enter the displayed code `00000000` by pressing **both buttons** eight times. Repeat on the confirmation screen, then use **right** to advance through the backup screens and save. If the test wallet already exists, unlock with `00000000`. The home screen locks after a minute of inactivity.
+3. On a fresh test slot, press **right** to start setup. Enter the displayed code `00000000` by pressing **both buttons** eight times. Repeat on the confirmation screen, then use **right** to advance through the backup screens. Verify words 4 and 12 (`abandon`) and word 24 (`art`) with the word picker, then press **right** to save. If the test wallet already exists, unlock with `00000000`. The home screen locks after a minute of inactivity.
 
 4. Send the unsigned transaction.
 

@@ -43,16 +43,17 @@ checks that invalid inputs never reach the approval callback, refusal produces
 no signed output, and approved output preserves the review. The hardware
 runbook verifies physical approval. A valid synthetic PSBT seed exercises the
 accepted path. The `fuzz/pin_flow` target feeds arbitrary button-event sequences
-through PIN creation and unlock screens. Mnemonic restore is not a separate
-input path in the current product. Seed phrases are displayed for backup and
-the wallet is recovered from its encrypted entropy record.
+through PIN creation and unlock screens. On-device restore and backup word
+verification have dedicated host regression tests.
 
 ## Verify a backup
 
-Run the [recovery check](../docs/development.md#backup-and-recovery-check). The host
-test discards the original wallet and re-derives the first receive address from
-synthetic recovery words and the correct code. It also checks that a different
-code derives a different address. A separate test loads the saved record locked, rejects a wrong code, checks the same account after unlock, and rejects corruption. The [power-cycle test](../docs/development.md#storage-and-power-cycle-check) remains open on a physical Pico.
+Run the [recovery check](../docs/development.md#backup-and-recovery-check). Host
+tests cover the complete English word list, a wrong backup answer, an invalid
+restore checksum, repeated code entry, a save failure and retry, and the same
+account after booting with the restored record. Repeat the restore on an empty
+physical Pico slot and compare its first receive address. The [power-cycle
+test](../docs/development.md#storage-and-power-cycle-check) also remains open.
 
 ## Verify receive addresses on a Pico
 
@@ -67,7 +68,7 @@ verifies that the locked wallet refuses derivation.
 
 Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.
 
-Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. On a fresh test slot, start setup with the right button, enter and confirm the eight-zero code, and finish the backup to save. On later boots, unlock with the same code. If the device locks, re-enter the code and retry the sign command.
+Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. On a fresh test slot, start setup with the right button, enter and confirm the eight-zero code, verify backup words 4 and 12 (`abandon`) and 24 (`art`), then save. On later boots, unlock with the same code. If the device locks, re-enter the code and retry the sign command.
 
 Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 9,000 sat change, and 1,000 sat fee. At the final screen, press both buttons. Expect the host to write `signed.psbt` with a partial signature. Repeat and cancel from the first review screen to check rejection.
 

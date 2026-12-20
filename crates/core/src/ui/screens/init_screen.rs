@@ -1,5 +1,6 @@
 use super::layout::screen;
 use crate::ui::screens::pin_screen::PinScreen;
+use crate::ui::screens::restore_screen::RestoreScreen;
 use buoyant::view::{Text, VStack, View};
 use embedded_graphics::mono_font::ascii::{FONT_10X20, FONT_6X10};
 use embedded_graphics::pixelcolor::BinaryColor;
@@ -33,7 +34,11 @@ impl InitScreen {
                 ),
                 Text::new("Saved after backup", &FONT_6X10),
             )),
-            "R: Start setup",
+            if cfg!(feature = "test-mode") {
+                "R: Start setup"
+            } else {
+                "L: Restore  R: New"
+            },
         )
     }
 
@@ -44,6 +49,9 @@ impl InitScreen {
     ) -> Option<AppModel> {
         match message {
             Message::Next => Some(AppModel::PasswordCreation(PinScreen::new())),
+            Message::Back if !cfg!(feature = "test-mode") => {
+                Some(AppModel::Restore(RestoreScreen::default()))
+            }
             _ => None,
         }
     }

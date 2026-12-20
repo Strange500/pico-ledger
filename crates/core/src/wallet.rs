@@ -3,7 +3,7 @@ use alloc::{
     string::{String, ToString},
     vec::Vec,
 };
-use bip39::Mnemonic;
+use bip39::{Language, Mnemonic};
 use bitcoin::bip32::{ChildNumber, Xpriv, Xpub};
 use bitcoin::secp256k1::{All, Secp256k1};
 use bitcoin::{Address, CompressedPublicKey};
@@ -22,6 +22,32 @@ static NETWORK: bitcoin::network::Network = bitcoin::network::Network::Testnet;
 pub const TEST_MODE_ENTROPY: [u8; 32] = [0; 32];
 /// Public passphrase/PIN used only by the explicitly unsafe firmware test mode.
 pub const TEST_MODE_PASSWORD: [&str; 8] = ["0"; 8];
+
+/// Entropy from a checksum-checked, 24-word English backup. Never format it for logs.
+#[derive(Clone, PartialEq, Eq, zeroize::ZeroizeOnDrop)]
+pub struct RecoveryPhrase([u8; 32]);
+
+impl core::fmt::Debug for RecoveryPhrase {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str("RecoveryPhrase([redacted])")
+    }
+}
+
+impl RecoveryPhrase {
+    pub fn from_words(words: &[&str; 24]) -> Result<Self, &'static str> {
+        let phrase = Zeroizing::new(words.join(" "));
+        let mnemonic = Mnemonic::parse_in_normalized(Language::English, &phrase)
+            .map_err(|_| "Check recovery words")?;
+        let (entropy, length) = mnemonic.to_entropy_array();
+        let entropy = Zeroizing::new(entropy);
+        if length != 32 {
+            return Err("Expected 24 recovery words");
+        }
+        let mut recovery = Self([0; 32]);
+        recovery.0.copy_from_slice(&entropy[..length]);
+        Ok(recovery)
+    }
+}
 
 /// Owns a backend key without exposing Copy/Clone. Cleanup also runs on early return.
 /// rust-bitcoin/secp256k1 internal copies and compiler spills remain outside this guard.
@@ -212,6 +238,29 @@ impl Wallet {
         self.encrypted = Some(encrypted);
         Ok(words)
     }
+
+    /// Restore the same wallet on an empty slot using its original eight-digit passphrase.
+    /// Another valid passphrase derives a different wallet. The caller supplies a fresh nonce.
+    /// The restored wallet starts locked, just like a wallet reloaded from storage.
+    pub fn restore(
+        &mut self,
+        phrase: &RecoveryPhrase,
+        password: &[&'static str; 8],
+        nonce: [u8; 12],
+    ) -> Result<(), &'static str> {
+        if self.is_initialized() {
+            return Err("Wallet already initialized");
+        }
+        if !password
+            .iter()
+            .all(|digit| matches!(digit.as_bytes(), [b'0'..=b'9']))
+        {
+            return Err("Expected eight digits");
+        }
+        self.encrypted = Some(encrypt_entropy(&phrase.0, password, nonce)?);
+        Ok(())
+    }
+
     pub fn lock(&mut self) {
         self.seed = None;
     }

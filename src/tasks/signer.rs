@@ -123,6 +123,24 @@ pub async fn signer_task(
                     generate_wallet(&mut wallet, password, &mut trng).await;
                 }
             }
+            SignerMessage::RestoreWallet { phrase, password } => {
+                if cfg!(feature = "test-mode") || wallet.is_initialized() {
+                    MESSAGE_QUEUE.send(Message::RestoreRejected).await;
+                    continue;
+                }
+                let mut nonce = [0; 12];
+                trng.fill_bytes(&mut nonce).await;
+                let result = wallet.restore(&phrase, &password, nonce);
+                drop(phrase);
+                if let Err(error) = result {
+                    log_error!("Cannot restore wallet: {}", error);
+                    MESSAGE_QUEUE.send(Message::RestoreRejected).await;
+                    continue;
+                }
+                let success = save_wallet(&wallet, &mut storage);
+                saved |= success;
+                MESSAGE_QUEUE.send(Message::WalletSaved(success)).await;
+            }
             SignerMessage::SaveWallet => {
                 let success = save_wallet(&wallet, &mut storage);
                 saved |= success;
