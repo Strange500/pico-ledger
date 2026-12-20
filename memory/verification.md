@@ -83,6 +83,14 @@ The host tests, cross-builds, and software OLED render have been exercised for P
 
 On hardware, also check that an expired approval is cancelled and that queued requests cannot extend an expired lock deadline.
 
+## Build and verify testnet release candidates
+
+The [candidate guide](../docs/release-candidates.md) explains how to obtain and
+verify the regular Pico 2 W UF2 and Linux CLI, repeat the build, and record
+hardware results for the same commit. The companion workflows check dependency
+advisories and policy, scan commit history, report host coverage, and run
+longer fuzz checks. Candidate builds are retained as Actions artifacts.
+
 ## Repository audit follow-ups
 
 Ponytail audit of the tree merged at `1abc02c`. Keep these checks with the relevant fixes.
