@@ -4,6 +4,14 @@
 
 A computer prepares the transaction. Pico Ledger shows the destination, amount, and network fee on its own screen. The user reviews those details and presses both buttons to approve. The signing keys stay on the device.
 
+## Wiring
+
+Connect the OLED, two buttons, and USB cable as shown. The buttons connect between their GPIO and GND. See the [hardware guide](docs/development.md#hardware) for the full pin table and setup notes.
+
+<p align="center">
+  <img src="docs/images/wiring.svg" width="760" alt="Raspberry Pi Pico 2 W wiring diagram showing GP3 and GP2 buttons, GP4 SDA and GP5 SCL for the OLED, 3V3 power, shared ground, and USB to the host computer">
+</p>
+
 <p align="center">
   <img src="docs/images/oled-review.png" width="390" alt="Pico Ledger OLED showing a test payment of 90,000 sat and the full recipient address">
   <img src="docs/images/oled-confirm.png" width="390" alt="Pico Ledger OLED showing a test payment total of 90,000 sat, a 1,000 sat network fee, and the two-button signing prompt">

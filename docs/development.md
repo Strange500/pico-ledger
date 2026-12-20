@@ -6,6 +6,8 @@
 
 Use a Raspberry Pi Pico 2 W, an SSD1306 128 × 64 I²C OLED, two normally open pushbuttons, and a USB data cable.
 
+![Pico Ledger wiring diagram](images/wiring.svg)
+
 | Pico connection | Connect to |
 | --- | --- |
 | GP3 (pin 5) | Left button, with its other contact to GND (pin 3) |
