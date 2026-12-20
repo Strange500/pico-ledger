@@ -8,13 +8,18 @@ Use a Raspberry Pi Pico 2 W, an SSD1306 128 × 64 I²C OLED, two normally open p
 
 | Pico connection | Connect to |
 | --- | --- |
-| GP3 | Left button, with the other leg to GND |
-| GP2 | Right button, with the other leg to GND |
-| GP4 | OLED SDA |
-| GP5 | OLED SCL |
-| 3V3 (pin 36) | OLED VCC |
-| GND (for example, pin 38) | OLED and button ground |
+| GP3 (pin 5) | Left button, with its other contact to GND (pin 3) |
+| GP2 (pin 4) | Right button, with its other contact to GND (pin 3) |
+| GP4 (pin 6) | OLED SDA |
+| GP5 (pin 7) | OLED SCL |
+| 3V3(OUT) (pin 36) | OLED VCC |
+| GND (pin 38) | OLED GND |
 | Micro-USB | Host computer for power, flashing, and serial communication |
+
+See the [wiring diagram](../README.md#wire-the-pico) and Raspberry Pi's
+[official Pico 2 W pinout](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#non-wireless-pinout-pico2w).
+Wire the OLED by the printed terminal names. For a four-leg pushbutton, use
+two terminals that connect only when pressed.
 
 The firmware enables the buttons’ internal pull-ups and uses I²C0 at 400 kHz. Enable the optional onboard LED with `flash-pico --features status-led`.
 

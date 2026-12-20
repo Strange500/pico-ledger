@@ -25,6 +25,14 @@ A computer prepares the transaction. Pico Ledger shows the destination, amount, 
 - **Firmware and host tools share the same checks.** The USB command-line tool checks the transaction format before writing a file. The device validates the transaction and waits for physical approval before signing.
 - **Core logic runs on a desktop.** Automated tests cover wallet setup, transaction validation, signature verification, and approval without requiring a Pico.
 
+## Wire the Pico
+
+Connect the SSD1306 I²C OLED and two normally open buttons before plugging in
+the USB data cable. The diagram shows the physical pin numbers with the USB
+connector at the top.
+
+![Pico 2 W wiring: OLED SDA to GP4 (pin 6), SCL to GP5 (pin 7), VCC to 3V3 OUT (pin 36), and GND to pin 38. Left button between GP3 (pin 5) and GND (pin 3). Right button between GP2 (pin 4) and GND (pin 3). Micro-USB data cable to the computer.](docs/images/wiring.svg)
+
 ## Explore the project
 
 - [Hardware wiring, build instructions, and tests](docs/development.md)
