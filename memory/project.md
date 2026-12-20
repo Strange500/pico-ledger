@@ -12,6 +12,6 @@ Pico Ledger is a Bitcoin testnet hardware signer for the Raspberry Pi Pico 2 W. 
 
 The host prepares or imports a binary PSBT v0. The device validates and displays it, then returns a partially signed PSBT after physical approval. The optional watch-only descriptor export has its own confirmation.
 
-The firmware stores the encrypted wallet in RAM. Reboot starts setup with a fresh wallet, and the firmware has no restore screen. A watch-only descriptor cannot restore signing keys. The welcome screen warns that reboot clears the wallet. See the [backup and recovery check](../docs/development.md#backup-and-recovery-check) before deriving an address that will receive test funds.
+The firmware saves encrypted wallet entropy to a reserved flash sector after the user finishes backup. Reboot opens the lock screen with the saved wallet. The firmware has no restore screen for erased or replaced flash, and a watch-only descriptor cannot restore signing keys. See the [backup and recovery check](../docs/development.md#backup-and-recovery-check) before deriving an address that will receive test funds.
 
 The [README](../README.md) is the portfolio overview. Its OLED screenshots are software renders from the firmware UI using the deterministic demo fixture. Keep wiring, flashing, and test commands in the [development guide](../docs/development.md).
