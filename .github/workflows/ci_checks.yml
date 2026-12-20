@@ -18,6 +18,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Run portable core unit tests
         run: cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu
+      - name: Check deterministic setup code
+        run: cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu --features test-mode test_mode_setup_requires_the_unlock_code
       - name: Run host CLI unit tests
         run: cargo test --locked -p pico-ledger-cli --target x86_64-unknown-linux-gnu
 

@@ -99,23 +99,13 @@ pub(crate) fn validate(
     master: &Xpriv,
     secp: &Secp256k1<secp256k1::All>,
 ) -> Result<ValidatedPsbt, &'static str> {
-    preflight(bytes)?;
+    check_structure(bytes)?;
     let mut reader = bytes;
     let psbt = Psbt::deserialize_from_reader(&mut reader).map_err(|_| "Invalid PSBT")?;
     if !reader.is_empty() {
         return Err("Trailing PSBT data");
     }
     let tx = &psbt.unsigned_tx;
-    // Reserve the maximum serialized partial-signature entry per input so that a
-    // successfully returned PSBT remains importable under the same byte budget.
-    let missing_signatures = psbt
-        .inputs
-        .iter()
-        .filter(|input| input.partial_sigs.is_empty())
-        .count();
-    if bytes.len() + missing_signatures * 109 > MAX_PSBT_BYTES {
-        return Err("Insufficient PSBT signature space");
-    }
     if tx.version.0 != 1 && tx.version.0 != 2 {
         return Err("Unsupported transaction version");
     }
@@ -346,7 +336,9 @@ fn transaction_shape(
     Ok((inputs, outputs))
 }
 
-fn preflight(bytes: &[u8]) -> Result<(), &'static str> {
+/// Checks PSBT framing and resource limits before decoding. This does not validate
+/// amounts, ownership, or signatures.
+pub fn check_structure(bytes: &[u8]) -> Result<(), &'static str> {
     if bytes.len() > MAX_PSBT_BYTES {
         return Err("PSBT byte limit exceeded");
     }
@@ -369,7 +361,9 @@ fn preflight(bytes: &[u8]) -> Result<(), &'static str> {
         Ok(())
     })?;
     let (inputs, outputs) = shape.ok_or("Missing unsigned transaction")?;
+    let mut missing_signatures = 0;
     for _ in 0..inputs {
+        let mut has_signature = false;
         c.map(|key, value| {
             match key {
                 [0] => {
@@ -384,12 +378,13 @@ fn preflight(bytes: &[u8]) -> Result<(), &'static str> {
                     }
                 }
                 [3] if value.len() == 4 => {}
-                [2, rest @ ..] if rest.len() == 33 && value.len() <= 73 => {}
+                [2, rest @ ..] if rest.len() == 33 && value.len() <= 73 => has_signature = true,
                 [6, rest @ ..] if rest.len() == 33 && value.len() == 24 => {}
                 _ => return Err("Unsupported input field"),
             }
             Ok(())
         })?;
+        missing_signatures += usize::from(!has_signature);
     }
     for _ in 0..outputs {
         c.map(|key, value| match key {
@@ -399,6 +394,10 @@ fn preflight(bytes: &[u8]) -> Result<(), &'static str> {
     }
     if !c.0.is_empty() {
         return Err("Trailing PSBT data");
+    }
+    // Reserve space for the largest serialized partial signature per input.
+    if bytes.len() + missing_signatures * 109 > MAX_PSBT_BYTES {
+        return Err("Insufficient PSBT signature space");
     }
     Ok(())
 }

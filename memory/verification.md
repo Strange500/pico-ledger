@@ -28,3 +28,14 @@ Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 
 The host tests, cross-builds, and software OLED render have been exercised for PR #24. A physical Pico is still needed to verify button timing, the OLED, USB signing and rejection end to end.
 
 On hardware, also check that an expired approval is cancelled and that queued requests cannot extend an expired lock deadline.
+
+## Repository audit follow-ups
+
+Ponytail audit of the tree merged at `1abc02c`. Keep these checks with the relevant fixes.
+
+- Check that interrupted USB transfers and abandoned approvals allow a clean retry on the same powered Pico.
+- Check that CLI output commands preserve existing destinations. The audit confirmed that `make-psbt` replaces an existing scratch output.
+## Regression coverage from the audit
+
+- The CLI and firmware share the PSBT structural check. The CLI test accepts 32 outputs in a previous transaction and rejects 33.
+- Test-mode setup accepts only the fixed code it displays. CI exercises this feature on the host. Use the physical Pico walkthrough above for button and USB checks.

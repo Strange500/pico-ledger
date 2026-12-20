@@ -142,6 +142,32 @@ fn setup_generates_only_after_matching_codes() {
     );
 }
 
+#[cfg(feature = "test-mode")]
+#[test]
+fn test_mode_setup_requires_the_unlock_code() {
+    let mut app = AppModel::Init(InitScreen::new());
+    let mut effects = Recorder::default();
+    app.update(Message::Next, &mut effects);
+    for _ in 0..2 {
+        app.update(Message::Next, &mut effects);
+        for _ in 0..8 {
+            app.update(Message::Select, &mut effects);
+        }
+    }
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+    assert!(effects.commands.is_empty());
+
+    for _ in 0..16 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert_eq!(
+        effects.commands,
+        [SignerMessage::GenerateSeed {
+            password: crate::wallet::TEST_MODE_PASSWORD
+        }]
+    );
+}
+
 #[test]
 fn pin_entry_can_erase_a_committed_digit() {
     let mut app = AppModel::Init(InitScreen::new());

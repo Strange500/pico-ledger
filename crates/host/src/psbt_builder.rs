@@ -2,7 +2,7 @@ use bitcoin::{
     absolute::LockTime,
     address::NetworkUnchecked,
     bip32::{ChildNumber, DerivationPath, Fingerprint, KeySource, Xpub},
-    consensus::deserialize,
+    consensus::encode::deserialize_hex,
     key::Secp256k1,
     psbt::Psbt,
     transaction::Version,
@@ -57,22 +57,6 @@ fn parse_descriptor(descriptor: &str) -> Result<AccountDescriptor, Box<dyn Error
     })
 }
 
-fn decode_hex(text: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    let text = text.trim();
-    if !text.len().is_multiple_of(2) {
-        return Err("Previous transaction hex has odd length".into());
-    }
-    text.as_bytes()
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| {
-            let pair = core::str::from_utf8(pair)?;
-            Ok(u8::from_str_radix(pair, 16)?)
-        })
-        .collect()
-}
-
 fn full_path(chain: u32, index: u32) -> Result<DerivationPath, Box<dyn Error>> {
     Ok(DerivationPath::from(vec![
         ChildNumber::from_hardened_idx(84)?,
@@ -116,7 +100,7 @@ pub fn address(descriptor: &str, chain: u32, index: u32) -> Result<String, Box<d
 
 pub fn build(request: &BuildRequest<'_>) -> Result<Vec<u8>, Box<dyn Error>> {
     let descriptor = parse_descriptor(request.descriptor)?;
-    let previous: Transaction = deserialize(&decode_hex(request.previous_transaction_hex)?)?;
+    let previous: Transaction = deserialize_hex(request.previous_transaction_hex.trim())?;
     let previous_output = previous
         .output
         .get(usize::try_from(request.vout)?)
@@ -187,7 +171,9 @@ pub fn build(request: &BuildRequest<'_>) -> Result<Vec<u8>, Box<dyn Error>> {
     if let Some((key, source)) = change {
         psbt.outputs[1].bip32_derivation.insert(key, source);
     }
-    Ok(psbt.serialize())
+    let bytes = psbt.serialize();
+    pico_ledger_core::psbt::check_structure(&bytes)?;
+    Ok(bytes)
 }
 
 /// Builds a synthetic, non-broadcastable transaction for exercising the complete
@@ -295,6 +281,32 @@ mod tests {
             Address::from_script(&input_script, Network::Testnet)
                 .unwrap()
                 .to_string()
+        );
+    }
+
+    #[test]
+    fn builder_enforces_firmware_previous_transaction_limit() {
+        let fixture = test_fixture().unwrap();
+        let mut previous: Transaction = deserialize_hex(&fixture.previous_transaction_hex).unwrap();
+        let build_for = |previous: &Transaction| {
+            build(&BuildRequest {
+                descriptor: &fixture.descriptor,
+                previous_transaction_hex: &bitcoin::consensus::encode::serialize_hex(previous),
+                vout: 0,
+                input_index: 0,
+                recipient: &fixture.recipient_address,
+                amount_sat: 90_000,
+                fee_sat: 1_000,
+                change_index: 0,
+            })
+        };
+        let output = previous.output[0].clone();
+        previous.output.resize(32, output.clone());
+        assert!(build_for(&previous).is_ok());
+        previous.output.push(output);
+        assert_eq!(
+            build_for(&previous).unwrap_err().to_string(),
+            "Output limit exceeded"
         );
     }
 

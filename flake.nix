@@ -28,47 +28,6 @@
           targets = ["thumbv8m.main-none-eabihf"];
         };
 
-        # wokwi-cli is NOT packaged in nixpkgs; it ships as a single static
-        # binary per platform. Package the official GitHub release directly.
-        # Hashes pinned for v0.28.1 (see https://github.com/wokwi/wokwi-cli/releases).
-        wokwi-cli = pkgs.stdenv.mkDerivation rec {
-          pname = "wokwi-cli";
-          version = "0.28.1";
-          src = let
-            asset =
-              {
-                x86_64-linux = "wokwi-cli-linuxstatic-x64";
-                aarch64-linux = "wokwi-cli-linuxstatic-arm64";
-                x86_64-darwin = "wokwi-cli-macos-x64";
-                aarch64-darwin = "wokwi-cli-macos-arm64";
-              }.${
-                system
-              };
-          in
-            pkgs.fetchurl {
-              url = "https://github.com/wokwi/wokwi-cli/releases/download/v${version}/${asset}";
-              sha256 =
-                {
-                  x86_64-linux = "869f194ee473257c6112ed58d786376527769020056320b0a49a37d9e7d3bdd7";
-                  aarch64-linux = "2aa99971f7b1bcadce3f42a0cc0b088c4faabc2d052f7c830008560c3f1dfe4c";
-                  x86_64-darwin = "e47e93402157f21328af7cd6b23d1077be9fb86523ef2326bcd1670a58b809db";
-                  aarch64-darwin = "022e89a1539db9a25f9d0df2d9d44bde941b8a677aaf697f01533f0fd2e171e5";
-                }.${
-                  system
-                };
-            };
-          dontUnpack = true;
-          dontStrip = true;
-          installPhase = ''
-            install -Dm755 "$src" "$out/bin/wokwi-cli"
-          '';
-          meta = {
-            description = "Wokwi Simulation API command line interface";
-            homepage = "https://github.com/wokwi/wokwi-cli";
-            platforms = ["x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin"];
-          };
-        };
-
         # Firmware built through Nix. `.cargo/config.toml` supplies the
         # thumbv8m.main-none-eabihf target + flip-link linker, so a plain
         # `cargo build --release` suffices.
@@ -173,7 +132,6 @@
         '';
       in {
         packages.default = firmware;
-        packages.wokwi-cli = wokwi-cli;
         packages.flash-pico = flash-script;
         packages.flash-watch = flash-watch-script;
         packages.watch-logs = watch-script;
@@ -206,11 +164,6 @@
           type = "app";
           program = "${watch-script}/bin/watch-logs";
         };
-        apps.wokwi-cli = {
-          type = "app";
-          program = "${wokwi-cli}/bin/wokwi-cli";
-        };
-
         devShells.default = pkgs.mkShell {
           name = "pico-ledger-dev";
           packages = [
@@ -223,10 +176,6 @@
             flash-script
             flash-watch-script
             watch-script
-            wokwi-cli
-            pkgs.SDL2
-            pkgs.SDL2_sound
-            pkgs.SDL2.dev
           ];
 
           # The `.cargo/config.toml` supplies the linker + memory layout link-args;
@@ -241,7 +190,6 @@
             echo "  flash:       flash-pico                   (builds, converts, mounts, flashes Pico 2)"
             echo "  logs:        watch-logs                   (streams live USB serial logs via tio)"
             echo "  probe:       probe-rs run --chip RP235x   (over SWD probe)"
-            echo "  sim:         wokwi-cli"
             rustc --version 2>/dev/null && cargo --version 2>/dev/null
           '';
         };
