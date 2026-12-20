@@ -35,4 +35,4 @@ A computer prepares the transaction. Pico Ledger shows the destination, amount, 
 
 The [demo walkthrough](docs/development.md#deterministic-hardware-test-mode) exercises the USB signing flow with a sample transaction and no funds.
 
-**Project status.** This is a testnet prototype. The wallet lives in memory and resets when the board reboots. End-to-end testing on physical hardware is still open.
+**Project status.** This is a testnet prototype. The Pico saves the encrypted wallet when setup finishes and asks for the unlock code after reboot. See the [backup and recovery check](docs/development.md#backup-and-recovery-check) before using a funded testnet address. End-to-end testing on physical hardware is still open.

@@ -15,11 +15,18 @@ For the portable core and CLI suite, run:
 cargo test --locked -p pico-ledger-core -p pico-ledger-cli --target x86_64-unknown-linux-gnu
 ```
 
+## Verify a backup
+
+Run the [recovery check](../docs/development.md#backup-and-recovery-check). The host
+test discards the original wallet and re-derives the first receive address from
+synthetic recovery words and the correct code. It also checks that a different
+code derives a different address. A separate test loads the saved record locked, rejects a wrong code, checks the same account after unlock, and rejects corruption. The [power-cycle test](../docs/development.md#storage-and-power-cycle-check) remains open on a physical Pico.
+
 ## Verify USB signing on a Pico
 
 Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.
 
-Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. Start setup with the right button, enter and confirm the eight-zero code with both buttons, and advance through the backup words with the right button. If the device locks, re-enter the code and retry the sign command.
+Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. On a fresh test slot, start setup with the right button, enter and confirm the eight-zero code, and finish the backup to save. On later boots, unlock with the same code. If the device locks, re-enter the code and retry the sign command.
 
 Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 9,000 sat change, and 1,000 sat fee. At the final screen, press both buttons. Expect the host to write `signed.psbt` with a partial signature. Repeat and cancel from the first review screen to check rejection.
 

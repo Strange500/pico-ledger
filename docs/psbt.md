@@ -13,7 +13,7 @@ signs only after the final two-button physical confirmation. The old blind
 signature.
 
 This is still not a production-readiness claim. Use test funds only. Physical hardware
-verification, RAM/stack measurement, persistence hardening, and real coordinator
+verification, RAM/stack measurement, flash power-loss testing, and real coordinator
 interoperability remain release blockers.
 
 ## Accepted policy
@@ -68,9 +68,11 @@ never change a coordinator's origin metadata to make a PSBT pass validation.
 The existing eight-digit password remains both the encryption password **and the BIP39
 passphrase** (joined without separators). It has NOT been changed into a mere local PIN.
 Recovery requires the mnemonic, the exact passphrase, and the correct derivation path.
-Changing that password changes the derived wallet. Existing persistent-storage and
-secret-memory hardening limitations are not solved by PSBT support; in particular this
-is not a claim that every temporary copy of derived keys is securely erased.
+Changing that password changes the derived wallet. Firmware stores encrypted
+entropy in flash and requires the code again after reboot. See the [storage and
+power-cycle check](development.md#storage-and-power-cycle-check) for the flash
+layout and verification procedure. Temporary copies of derived keys still have
+the memory-erasure limitations described below.
 
 ## Core API / trust boundary
 

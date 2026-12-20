@@ -1,5 +1,7 @@
 MEMORY {
-    FLASH : ORIGIN = 0x10000000, LENGTH = 4096K
+    /* Leave the last two flash sectors out of the firmware image. */
+    FLASH : ORIGIN = 0x10000000, LENGTH = 4088K
+    WALLET : ORIGIN = 0x103fe000, LENGTH = 8K
     RAM   : ORIGIN = 0x20000000, LENGTH = 520K
 }
 

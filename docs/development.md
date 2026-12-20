@@ -49,6 +49,50 @@ The workspace has three crates. The [firmware](../src/main.rs) handles hardware 
 
 For a separate firmware build check, run `cargo build --locked -p pico-ledger --release` in the Nix shell. Host tests and cross-builds cover the portable logic and build integration. See the [open hardware checks](../memory/verification.md#open-hardware-checks) for physical validation.
 
+## Backup and recovery check
+
+Finish the numbered backup screens and press **right** on the last page. The
+Pico writes and verifies the encrypted wallet before opening the home screen.
+After a reboot, the same wallet opens at the lock screen. Enter the same code
+to unlock it. If setup is interrupted before the save commits, setup starts over.
+
+Keep the 24 recovery words, in order, and the exact eight-digit code. The code
+also serves as the BIP39 passphrase, including any leading zeroes. A watch-only
+descriptor can derive addresses but cannot restore signing keys.
+
+If testing recovery, record the first receive address, then use a trusted offline
+wallet with the backup words, BIP39 passphrase, and testnet BIP84 path
+`m/84'/1'/0'/0/0`. Verify that the offline wallet derives the same address.
+Keep real recovery words and codes out of commands, logs, and issue reports.
+
+The host suite checks this round trip with synthetic backup data:
+
+```bash
+cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu \
+  wallet_backup_recovers_first_receive_address
+```
+
+## Storage and power-cycle check
+
+The last two 4 KiB flash sectors are reserved outside the firmware image. The
+regular and deterministic builds each use a separate sector. The saved record
+contains encrypted recovery entropy, a random nonce that also salts password
+derivation, and a checksum for accidental corruption. The unlock code and
+decrypted wallet state are never written to flash. A corrupt committed record
+stops setup and displays a storage error.
+
+This is a testnet prototype with an eight-digit code and no secure element.
+Keep the written backup even when a wallet is saved. Flash erasure and hardware
+replacement still require recovery in a trusted offline wallet. The Pico has no
+on-device restore screen.
+
+On a physical Pico, complete setup in the standard build and export a watch-only
+descriptor or record its first receive address. Power-cycle the board. Verify
+that it starts locked, rejects a wrong code, and exports the same descriptor or
+first receive address after the correct code. Use fresh output filenames for the
+two descriptor exports. Also verify that an interruption before the first save
+completes does not leave an unlocked or partially saved wallet accessible.
+
 ## Deterministic hardware test mode
 
 **The test firmware uses public keys. Never send funds to its addresses.** The sample transaction uses a synthetic input, so it cannot be broadcast.
@@ -69,7 +113,7 @@ For a separate firmware build check, run `cargo build --locked -p pico-ledger --
      --port /dev/ttyACM1 ping
    ```
 
-3. On the Pico, press **right** to start setup. Enter the displayed code `00000000` by pressing **both buttons** eight times. Repeat on the confirmation screen, then use **right** to advance through the backup screens. The home screen locks after a minute of inactivity.
+3. On a fresh test slot, press **right** to start setup. Enter the displayed code `00000000` by pressing **both buttons** eight times. Repeat on the confirmation screen, then use **right** to advance through the backup screens and save. If the test wallet already exists, unlock with `00000000`. The home screen locks after a minute of inactivity.
 
 4. Send the unsigned transaction.
 
@@ -80,7 +124,7 @@ For a separate firmware build check, run `cargo build --locked -p pico-ledger --
 
 5. Review the 90,000 sat payment, 9,000 sat change, and 1,000 sat fee. Press **both buttons** on the final screen. The CLI should write `test-flow/signed.psbt` with a partial signature.
 
-When finished, flash a standard build before continuing with a non-deterministic testnet wallet. The firmware keeps wallet state in RAM, so any reboot starts setup again.
+When finished, flash a standard build before continuing with a non-deterministic testnet wallet. The standard build uses its own wallet sector.
 
 ## Build and flash without Nix
 

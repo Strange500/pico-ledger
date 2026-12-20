@@ -5,10 +5,12 @@ use bitcoin::secp256k1::{All, Secp256k1};
 use chacha20poly1305::aead::Aead;
 use chacha20poly1305::KeyInit;
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
-static SALT: &[u8] = b"pico-ledger-salt";
+const RECORD_MAGIC: &[u8; 8] = b"PICOWLT1";
+const RECORD_DATA_LEN: usize = 8 + 12 + 48;
+pub const WALLET_RECORD_LEN: usize = RECORD_DATA_LEN + 32;
 static NETWORK: bitcoin::network::Network = bitcoin::network::Network::Testnet;
 
 /// Public, deterministic entropy used only by the explicitly unsafe firmware test mode.
@@ -59,18 +61,19 @@ mod secret_tests {
     }
 }
 
-pub fn derive_encryption_key(password: &[&'static str; 8]) -> [u8; 32] {
+pub fn derive_encryption_key(password: &[&'static str; 8], salt: &[u8]) -> [u8; 32] {
     let password = Zeroizing::new(password.join(""));
-    pbkdf2::pbkdf2_hmac_array::<Sha256, 32>(password.as_bytes(), SALT, 100_000)
+    pbkdf2::pbkdf2_hmac_array::<Sha256, 32>(password.as_bytes(), salt, 100_000)
 }
 
-/// Encrypt entropy with a caller-supplied nonce, which must never repeat for the same key.
+/// Encrypt entropy with a fresh random nonce. The nonce also serves as the
+/// per-wallet password-derivation salt.
 pub fn encrypt_entropy(
     entropy: &[u8; 32],
     password: &[&'static str; 8],
     nonce_bytes: [u8; 12],
 ) -> Result<(Vec<u8>, [u8; 12]), &'static str> {
-    let encryption_key = Zeroizing::new(derive_encryption_key(password));
+    let encryption_key = Zeroizing::new(derive_encryption_key(password, &nonce_bytes));
     let nonce = Nonce::from(nonce_bytes);
 
     let cipher = ChaCha20Poly1305::new(&(*encryption_key).into());
@@ -85,7 +88,7 @@ pub fn decrypt_entropy(
     password: &[&'static str; 8],
     nonce_bytes: &[u8; 12],
 ) -> Result<[u8; 32], &'static str> {
-    let encryption_key = Zeroizing::new(derive_encryption_key(password));
+    let encryption_key = Zeroizing::new(derive_encryption_key(password, nonce_bytes));
     let nonce = Nonce::from(*nonce_bytes);
 
     let cipher = ChaCha20Poly1305::new(&(*encryption_key).into());
@@ -135,6 +138,35 @@ impl Wallet {
     pub fn is_initialized(&self) -> bool {
         self.encrypted.is_some()
     }
+    /// Serializes only the encrypted entropy and its public nonce.
+    pub fn encrypted_record(&self) -> Option<[u8; WALLET_RECORD_LEN]> {
+        let (ciphertext, nonce) = self.encrypted.as_ref()?;
+        let mut record = [0; WALLET_RECORD_LEN];
+        record[..8].copy_from_slice(RECORD_MAGIC);
+        record[8..20].copy_from_slice(nonce);
+        record[20..RECORD_DATA_LEN].copy_from_slice(ciphertext);
+        let checksum = Sha256::digest(&record[..RECORD_DATA_LEN]);
+        record[RECORD_DATA_LEN..].copy_from_slice(&checksum);
+        Some(record)
+    }
+
+    /// Loads a locked wallet. Authentication of the ciphertext happens on unlock.
+    pub fn from_encrypted_record(record: &[u8; WALLET_RECORD_LEN]) -> Result<Self, &'static str> {
+        if &record[..8] != RECORD_MAGIC {
+            return Err("Unknown wallet record");
+        }
+        let (data, checksum) = record.split_at(RECORD_DATA_LEN);
+        if Sha256::digest(data).as_slice() != checksum {
+            return Err("Corrupt wallet record");
+        }
+        let mut nonce = [0; 12];
+        nonce.copy_from_slice(&data[8..20]);
+        Ok(Self {
+            encrypted: Some((data[20..].to_vec(), nonce)),
+            seed: None,
+        })
+    }
+
     /// Consumes and clears the caller's entropy. The nonce must be fresh for each encryption key.
     pub fn generate(
         &mut self,

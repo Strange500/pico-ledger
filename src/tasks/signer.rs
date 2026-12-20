@@ -1,6 +1,7 @@
 use crate::signals::{
     Message, SignerMessage, UsbResponse, MESSAGE_QUEUE, SIGNER_CHANNEL, USB_RESPONSE,
 };
+use crate::wallet_storage::WalletStorage;
 use embassy_rp::peripherals::TRNG;
 use embassy_rp::trng::Trng;
 use pico_ledger_core::wallet::{PreparedPsbt, Wallet};
@@ -65,35 +66,67 @@ async fn complete_request(
     respond(request_id, result);
 }
 
+async fn generate_wallet(
+    wallet: &mut Wallet,
+    password: [&'static str; 8],
+    trng: &mut Trng<'static, TRNG>,
+) {
+    #[cfg(not(feature = "test-mode"))]
+    let mut entropy = {
+        let mut entropy = [0; 32];
+        trng.fill_bytes(&mut entropy).await;
+        entropy
+    };
+    #[cfg(feature = "test-mode")]
+    let (mut entropy, password) = {
+        let _ = password;
+        (TEST_MODE_ENTROPY, TEST_MODE_PASSWORD)
+    };
+    let mut nonce = [0; 12];
+    trng.fill_bytes(&mut nonce).await;
+    match wallet.generate(&mut entropy, &password, nonce) {
+        Ok(words) => {
+            MESSAGE_QUEUE
+                .send(Message::SeedPhraseGenerated(words))
+                .await;
+        }
+        Err(error) => log_error!("Seed generation failed: {}", error),
+    }
+}
+
+fn save_wallet(wallet: &Wallet, storage: &mut WalletStorage) -> bool {
+    let result = wallet
+        .encrypted_record()
+        .ok_or("Wallet not initialized")
+        .and_then(|record| storage.save(&record));
+    if let Err(error) = result {
+        log_error!("Cannot save wallet: {}", error);
+        return false;
+    }
+    true
+}
+
 #[embassy_executor::task]
-pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
+pub async fn signer_task(
+    mut trng: Trng<'static, TRNG>,
+    mut wallet: Wallet,
+    mut storage: WalletStorage,
+) -> ! {
     #[cfg(feature = "test-mode")]
     log_warn!("UNSAFE TEST MODE: deterministic public wallet; never fund it");
-    let mut wallet = Wallet::default();
+    let mut saved = wallet.is_initialized();
     let mut pending: Option<PendingRequest> = None;
     loop {
         match SIGNER_CHANNEL.receive().await {
             SignerMessage::GenerateSeed { password } => {
-                if wallet.is_initialized() {
-                    continue;
+                if !wallet.is_initialized() {
+                    generate_wallet(&mut wallet, password, &mut trng).await;
                 }
-                let mut entropy = [0; 32];
-                let mut nonce = [0; 12];
-                trng.fill_bytes(&mut entropy).await;
-                trng.fill_bytes(&mut nonce).await;
-                #[cfg(feature = "test-mode")]
-                let (mut entropy, password) = {
-                    let _ = password;
-                    (TEST_MODE_ENTROPY, TEST_MODE_PASSWORD)
-                };
-                match wallet.generate(&mut entropy, &password, nonce) {
-                    Ok(words) => {
-                        MESSAGE_QUEUE
-                            .send(Message::SeedPhraseGenerated(words))
-                            .await;
-                    }
-                    Err(err) => log_error!("Seed generation failed: {}", err),
-                }
+            }
+            SignerMessage::SaveWallet => {
+                let success = save_wallet(&wallet, &mut storage);
+                saved |= success;
+                MESSAGE_QUEUE.send(Message::WalletSaved(success)).await;
             }
             SignerMessage::Lock => {
                 wallet.lock();
@@ -122,6 +155,10 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
                 MESSAGE_QUEUE.send(Message::PasswordChecked(valid)).await;
             }
             SignerMessage::ReviewPsbt { request_id, bytes } => {
+                if !saved {
+                    respond(request_id, Err("Finish wallet backup first"));
+                    continue;
+                }
                 if pending.is_some() {
                     respond(request_id, Err("Another request is pending"));
                     continue;
@@ -143,6 +180,10 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
                 }
             }
             SignerMessage::ExportDescriptor { request_id } => {
+                if !saved {
+                    respond(request_id, Err("Finish wallet backup first"));
+                    continue;
+                }
                 if pending.is_some() {
                     respond(request_id, Err("Another request is pending"));
                     continue;
