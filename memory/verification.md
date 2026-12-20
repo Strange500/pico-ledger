@@ -74,6 +74,11 @@ Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 
 
 ## Open hardware checks
 
+Use the [v1 hardware runbook](../docs/v1-hardware-validation.md) and
+[results sheet](../docs/v1-hardware-results.md) for candidate testing. The suite
+includes standard firmware recovery, upgrade, Bitcoin Core testnet4 and
+resource measurements under the synthetic stress fixture.
+
 The host tests, cross-builds, and software OLED render have been exercised for PR #24. A physical Pico is still needed to verify button timing, the OLED, USB signing and rejection end to end.
 
 On hardware, also check that an expired approval is cancelled and that queued requests cannot extend an expired lock deadline.
