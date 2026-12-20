@@ -19,3 +19,17 @@ path = "fuzz_targets/psbt_structure.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "wallet_record"
+path = "fuzz_targets/wallet_record.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "usb_header"
+path = "fuzz_targets/usb_header.rs"
+test = false
+doc = false
+bench = false
