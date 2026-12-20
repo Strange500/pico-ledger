@@ -13,7 +13,8 @@ A computer prepares the transaction. Pico Ledger shows the destination, amount, 
 
 ## What it does
 
-- Guides the user through wallet setup, recovery-word backup, and code entry on a two-button device.
+- Guides the user through wallet setup, backup verification, and recovery on a Pico with an empty wallet slot.
+- Shows the full receive address on the device so the user can compare it with their wallet software before receiving a payment.
 - Reviews the full address and amount for each payment output, including any change returned to the wallet.
 - Sends the signed transaction data back over USB after on-device approval.
 
@@ -39,10 +40,11 @@ connector at the top.
 - [How the firmware and host communicate over USB](docs/usb-protocol.md)
 - [Transaction signing rules](docs/psbt.md)
 - [Roadmap to v1](docs/v1-roadmap.md)
+- [Build and verify a release candidate](docs/release-candidates.md)
 - [Security policy and reporting](SECURITY.md)
 
 ### Deterministic hardware test mode
 
 The [demo walkthrough](docs/development.md#deterministic-hardware-test-mode) exercises the USB signing flow with a sample transaction and no funds.
 
-**Project status.** This is a testnet prototype. The Pico saves the encrypted wallet when setup finishes and asks for the unlock code after reboot. See the [backup and recovery check](docs/development.md#backup-and-recovery-check) before using a funded testnet address. End-to-end testing on physical hardware is still open.
+**Project status.** Testnet v1 candidate. The Pico saves the encrypted wallet after backup verification and asks for the unlock code after reboot. The [hardware checklist](docs/v1-hardware-validation.md) tracks the physical checks required for the release.

@@ -8,7 +8,7 @@ Pico Ledger is a Bitcoin testnet hardware signer for the Raspberry Pi Pico 2 W. 
 | Portable wallet, PSBT validation, and UI | [Core crate](../crates/core/src/lib.rs) |
 | Buttons, display, USB, and signer tasks | [Firmware tasks](../src/tasks/mod.rs) |
 | Host commands and deterministic fixture | [CLI](../crates/host/src/main.rs) and [fixture builder](../crates/host/src/psbt_builder.rs) |
-| Proposed testnet v1 scope and release gates | [v1 roadmap](../docs/v1-roadmap.md) |
+| Testnet v1 scope, pending release checks and artifacts | [v1 roadmap](../docs/v1-roadmap.md) and [candidate build guide](../docs/release-candidates.md) |
 | Device trust assumptions and reporting | [Threat model](../docs/security/threat-model.md) and [security policy](../SECURITY.md) |
 | PSBT signing policy and host protocol | [PSBT policy](../docs/psbt.md) and [USB protocol](../docs/usb-protocol.md) |
 

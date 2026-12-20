@@ -12,7 +12,9 @@ fn synthetic_record() -> [u8; WALLET_RECORD_LEN] {
         wallet
             .generate(&mut entropy, &TEST_MODE_PASSWORD, [0; 12])
             .expect("fixed test wallet setup must succeed");
-        wallet.encrypted_record().expect("wallet must have a record")
+        wallet
+            .encrypted_record()
+            .expect("wallet must have a record")
     })
 }
 
@@ -26,6 +28,9 @@ fuzz_target!(|bytes: &[u8]| {
     }
     if let Ok(wallet) = decoded {
         assert_eq!(wallet.encrypted_record(), Some(record));
-        assert_eq!(wallet.account_descriptor(&mut [1; 32]), Err("Wallet locked"));
+        assert_eq!(
+            wallet.account_descriptor(&mut [1; 32]),
+            Err("Wallet locked")
+        );
     }
 });

@@ -1,11 +1,28 @@
 # Roadmap to Pico Ledger v1
 
-This roadmap is a proposal based on `main` at `72e0f98`. Its target is a
-documented **testnet v1**: a repeatable, recoverable Pico 2 W signing workflow
-that a developer can build and demonstrate. Mainnet support and handling real
-funds require a separate security decision and independent assessment.
+The target is a documented **testnet v1** with a repeatable Pico 2 W signing
+workflow and a verified recovery path. Mainnet readiness requires a separate
+scope and independent assessment.
 
-## Current baseline
+## Candidate status
+
+| Work | Evidence needed before release |
+| --- | --- |
+| Restore and backup verification | Complete recovery on an empty regular slot and compare receive indices 0 and 1 before and after the restore. |
+| Receive address display | Check both indices, full address text and button navigation on the physical OLED. |
+| USB, storage, and firmware upgrades | Record request cancellation, power cuts, reboot and a BOOTSEL upgrade in the hardware results sheet. |
+| Device memory | Record the diagnostic build's peak heap and any allocation failures. Measure stack high-water separately on an actual Pico. |
+| Coordinator interoperability | Complete a regular-firmware Bitcoin Core testnet4 round trip, including finalization and transaction acceptance. |
+| Release artifacts | Verify the candidate build, its checksums, and a second clean build. Record the results against the commit being released. |
+
+Use the [hardware runbook](v1-hardware-validation.md),
+[results sheet](v1-hardware-results.md) and
+[candidate build guide](release-candidates.md). See the
+[threat model](security/threat-model.md) for the scope of the guarantees.
+
+## Starting baseline
+
+The roadmap was initially based on `main` at `72e0f98`.
 
 - Rust core, Pico firmware, and host CLI are separate. The device reviews a
   validated PSBT and requires two-button approval before signing.
@@ -82,11 +99,9 @@ workflow, including independently checked receive address and rejection.
 
 1. Add dependency advisory and license/source policy checks and secret scanning
    to CI. Record tool versions and the response to findings.
-2. Keep the existing five fuzz smoke targets, add corpus seeds that reach valid
-   paths, and add assertions for authorization and state invariants. Schedule
-   longer runs separately, preserve crash inputs, and add regression tests for
-   confirmed defects. The current always-approve signing harness tests crashes,
-   not the physical approval boundary.
+2. Keep the five fuzz smoke targets and longer scheduled checks. The host
+   signing harness now checks refusal and the accepted review. The board
+   runbook covers physical approval and cancellation.
 3. Publish host coverage by component as a diagnostic, with the firmware and
    hardware exclusions stated. Prioritize untested behavior over a global score.
 4. Make release builds reproducible: pin and document toolchains and inputs,

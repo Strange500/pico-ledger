@@ -64,5 +64,5 @@ stores candidates for verification. A public release still needs the
   The scanner warns about the license metadata for `u8g2-fonts`, a transitive
   dependency of Buoyant. Check which font assets ship and record their license
   terms in the release notices.
-- Before publishing, complete the [hardware checks](development.md) for the
-  exact candidate, including the regular build's wallet recovery path.
+- Before publishing, complete the [hardware checklist](v1-hardware-validation.md)
+  for the exact candidate and fill out the [results sheet](v1-hardware-results.md).
