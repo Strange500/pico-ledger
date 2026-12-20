@@ -56,6 +56,19 @@ interoperability remain release blockers.
   cap or fee-rate estimation; the **absolute satoshi fee must be reviewed explicitly**.
   Zero-valued/dust outputs are not relay-policy checked.
 
+## If a coordinator export is rejected
+
+| Message | What to check |
+| --- | --- |
+| Invalid PSBT magic | Export a binary PSBT v0 file. If the coordinator gives you a Base64 string, decode it before passing it to the CLI. |
+| Missing non-witness UTXO | Export the full previous transaction for every input. For a one-input payment, the repository CLI can build the file from the full transaction in hex. |
+| Unsupported global, input, or output field | Check that the coordinator exports an unsigned PSBT v0 compatible with the policy above. Recreate the PSBT using the CLI builder if the coordinator requires fields outside the policy. |
+| Unsupported BIP84 path or output script | Use the device's testnet BIP84 account zero and native SegWit P2WPKH recipients and change. |
+| Input/output limit or PSBT byte limit exceeded | Build a smaller transaction using fewer inputs or outputs. A selected previous transaction also has limits of its own. |
+
+Use the [USB guide](usb-protocol.md#signing) for a working CLI example. Verify
+the destination and fee on the OLED on every retry.
+
 ## Network and recovery compatibility
 
 The firmware's existing network is Testnet. The old blind signer incorrectly used the
