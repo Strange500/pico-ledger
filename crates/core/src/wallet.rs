@@ -56,7 +56,7 @@ fn account_xpub(master: &Xpriv, secp: &Secp256k1<All>) -> Result<Xpub, &'static 
     ];
     let account = SecretXpriv(
         master
-            .derive_priv(secp, path)
+            .derive_priv(secp, &path)
             .map_err(|_| "Account derivation failed")?,
     );
     Ok(Xpub::from_priv(secp, &account.0))
@@ -257,7 +257,7 @@ impl Wallet {
             ChildNumber::from_normal_idx(index).map_err(|_| "Invalid receive index")?,
         ];
         let key = account_xpub(&master.0, &secp)?
-            .derive_pub(&secp, path)
+            .derive_pub(&secp, &path)
             .map_err(|_| "Address derivation failed")?
             .public_key;
         Ok(Address::p2wpkh(&CompressedPublicKey(key), NETWORK).to_string())
