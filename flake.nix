@@ -38,7 +38,7 @@
         # Day-to-day: `nix develop -c cargo build`.
         firmware = pkgs.stdenv.mkDerivation {
           pname = "pico-ledger";
-          version = "0.1.0";
+          version = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package.version;
           src = pkgs.lib.cleanSourceWith {
             src = ./.;
             filter = name: type:

@@ -1,0 +1,88 @@
+name: Testnet Release Candidate
+
+on:
+  pull_request:
+    paths:
+      - '.cargo/**'
+      - '.github/workflows/release_candidate.yml'
+      - 'Cargo.*'
+      - 'build.rs'
+      - 'crates/**'
+      - 'flake.*'
+      - 'memory.x'
+      - 'src/**'
+  push:
+    tags: ['v1.0.0-rc.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Package Pico 2 W firmware and Linux CLI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HOST_TOOLCHAIN: '1.99.1'
+      HOST_TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@da36cb69b1c3247ad7a1f931ebfd954a1105ef14 # v14
+
+      - name: Build and verify regular RP2350 firmware
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pico-ledger-release"
+          nix develop --no-update-lock-file -c bash -euo pipefail -c '
+            export DEFMT_LOG=info
+            cargo build --locked --release -p pico-ledger --no-default-features \
+              --target thumbv8m.main-none-eabihf
+            firmware="$RUNNER_TEMP/pico-ledger-release/pico-ledger-testnet-pico2w.uf2"
+            picotool uf2 convert -t elf target/thumbv8m.main-none-eabihf/release/pico-ledger \
+              "$firmware" --family rp2350-arm-s
+            test -s "$firmware"
+            picotool info -a "$firmware" -t uf2
+            {
+              rustc -Vv
+              clang --version
+              picotool version
+            } > "$RUNNER_TEMP/pico-ledger-release/FIRMWARE-TOOLS.txt"
+          '
+
+      # Use the runner's GNU libc so the downloaded CLI runs outside Nix.
+      - name: Build and smoke test Linux CLI
+        shell: bash
+        run: |
+          rustup toolchain install "$HOST_TOOLCHAIN" --profile minimal
+          cargo "+$HOST_TOOLCHAIN" build --locked --release -p pico-ledger-cli --target "$HOST_TARGET"
+          cli="$RUNNER_TEMP/pico-ledger-release/pico-ledger-cli-linux-x86_64"
+          install -m 755 "target/$HOST_TARGET/release/pico-ledger-cli" "$cli"
+          "$cli" --version
+          "$cli" test-fixture "$RUNNER_TEMP/pico-ledger-smoke-fixture"
+          test -s "$RUNNER_TEMP/pico-ledger-smoke-fixture/unsigned.psbt"
+
+      - name: Write build record and checksums
+        shell: bash
+        run: |
+          git_sha="$(git rev-parse HEAD)"
+          cp LICENSE-APACHE-2.0 LICENSE-MIT "$RUNNER_TEMP/pico-ledger-release/"
+          cd "$RUNNER_TEMP/pico-ledger-release"
+          {
+            printf 'Pico Ledger testnet candidate\nGit commit %s\n' "$git_sha"
+            printf 'Firmware Raspberry Pi Pico 2 W, regular build\n'
+            printf 'CLI GNU/Linux x86_64 (built on Ubuntu 24.04)\n'
+            rustup run "$HOST_TOOLCHAIN" rustc -Vv
+          } > BUILD-INFO.txt
+          sha256sum pico-ledger-testnet-pico2w.uf2 pico-ledger-cli-linux-x86_64 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      - name: Upload candidate for verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pico-ledger-testnet-${{ github.run_id }}
+          path: ${{ runner.temp }}/pico-ledger-release/
+          if-no-files-found: error
+          retention-days: 14

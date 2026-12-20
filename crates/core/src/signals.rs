@@ -1,6 +1,7 @@
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
 
 use crate::psbt::TransactionReview;
+use crate::wallet::RecoveryPhrase;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 // Keep fixed-size state inline to avoid allocation in firmware message handling.
@@ -9,6 +10,7 @@ pub enum Message {
     Next,
     SeedPhraseGenerated([&'static str; 24]),
     WalletSaved(bool),
+    RestoreRejected,
     Back,
     Select,
     PasswordChecked(bool),
@@ -38,6 +40,10 @@ pub enum Message {
         request_id: u32,
         status: &'static str,
     },
+    ReceiveAddress {
+        index: u32,
+        result: Result<String, &'static str>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,17 +55,43 @@ pub enum PhysicalButton {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignerMessage {
-    GenerateSeed { password: [&'static str; 8] },
+    GenerateSeed {
+        password: [&'static str; 8],
+    },
+    RestoreWallet {
+        phrase: RecoveryPhrase,
+        password: [&'static str; 8],
+    },
     SaveWallet,
-    CheckPassword { password: [&'static str; 8] },
+    CheckPassword {
+        password: [&'static str; 8],
+    },
     Lock,
-    CancelUsb { request_id: u32 },
-    ReviewPsbt { request_id: u32, bytes: Vec<u8> },
-    ApprovePsbt { request_id: u32 },
-    RejectPsbt { request_id: u32 },
-    ExportDescriptor { request_id: u32 },
-    ApproveDescriptor { request_id: u32 },
-    RejectDescriptor { request_id: u32 },
+    CancelUsb {
+        request_id: u32,
+    },
+    ReviewPsbt {
+        request_id: u32,
+        bytes: Vec<u8>,
+    },
+    ApprovePsbt {
+        request_id: u32,
+    },
+    RejectPsbt {
+        request_id: u32,
+    },
+    ExportDescriptor {
+        request_id: u32,
+    },
+    ApproveDescriptor {
+        request_id: u32,
+    },
+    RejectDescriptor {
+        request_id: u32,
+    },
+    DeriveReceiveAddress {
+        index: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

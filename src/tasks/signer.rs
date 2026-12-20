@@ -4,9 +4,9 @@ use crate::signals::{
 use crate::wallet_storage::WalletStorage;
 use embassy_rp::peripherals::TRNG;
 use embassy_rp::trng::Trng;
-use pico_ledger_core::wallet::{PreparedPsbt, Wallet};
 #[cfg(feature = "test-mode")]
-use pico_ledger_core::wallet::{TEST_MODE_ENTROPY, TEST_MODE_PASSWORD};
+use pico_ledger_core::wallet::TEST_MODE_ENTROPY;
+use pico_ledger_core::wallet::{PreparedPsbt, RecoveryPhrase, Wallet, TEST_MODE_PASSWORD};
 
 enum Approval {
     Transaction(PreparedPsbt),
@@ -94,16 +94,61 @@ async fn generate_wallet(
     }
 }
 
-fn save_wallet(wallet: &Wallet, storage: &mut WalletStorage) -> bool {
+async fn save_wallet(wallet: &Wallet, storage: &mut WalletStorage) -> bool {
     let result = wallet
         .encrypted_record()
         .ok_or("Wallet not initialized")
         .and_then(|record| storage.save(&record));
-    if let Err(error) = result {
+    if let Err(error) = &result {
         log_error!("Cannot save wallet: {}", error);
+    }
+    let success = result.is_ok();
+    MESSAGE_QUEUE.send(Message::WalletSaved(success)).await;
+    success
+}
+
+async fn restore_wallet(
+    wallet: &mut Wallet,
+    storage: &mut WalletStorage,
+    trng: &mut Trng<'static, TRNG>,
+    phrase: RecoveryPhrase,
+    password: [&'static str; 8],
+) -> bool {
+    if cfg!(feature = "test-mode") || wallet.is_initialized() {
+        drop(phrase);
+        MESSAGE_QUEUE.send(Message::RestoreRejected).await;
         return false;
     }
-    true
+
+    let mut nonce = [0; 12];
+    trng.fill_bytes(&mut nonce).await;
+    let result = wallet.restore(&phrase, &password, nonce);
+    drop(phrase);
+    if let Err(error) = result {
+        log_error!("Cannot restore wallet: {}", error);
+        MESSAGE_QUEUE.send(Message::RestoreRejected).await;
+        return false;
+    }
+
+    save_wallet(wallet, storage).await
+}
+
+async fn show_receive_address(
+    wallet: &Wallet,
+    trng: &mut Trng<'static, TRNG>,
+    saved: bool,
+    index: u32,
+) {
+    let result = if saved {
+        let mut randomness = [0; 32];
+        trng.fill_bytes(&mut randomness).await;
+        wallet.receive_address(&mut randomness, index)
+    } else {
+        Err("Save wallet first")
+    };
+    MESSAGE_QUEUE
+        .send(Message::ReceiveAddress { index, result })
+        .await;
 }
 
 #[embassy_executor::task]
@@ -123,10 +168,12 @@ pub async fn signer_task(
                     generate_wallet(&mut wallet, password, &mut trng).await;
                 }
             }
+            SignerMessage::RestoreWallet { phrase, password } => {
+                saved |=
+                    restore_wallet(&mut wallet, &mut storage, &mut trng, phrase, password).await;
+            }
             SignerMessage::SaveWallet => {
-                let success = save_wallet(&wallet, &mut storage);
-                saved |= success;
-                MESSAGE_QUEUE.send(Message::WalletSaved(success)).await;
+                saved |= save_wallet(&wallet, &mut storage).await;
             }
             SignerMessage::Lock => {
                 wallet.lock();
@@ -147,12 +194,12 @@ pub async fn signer_task(
                 USB_RESPONSE.signal(UsbResponse::Cancelled);
             }
             SignerMessage::CheckPassword { password } => {
-                #[cfg(not(feature = "test-mode"))]
-                let valid = wallet.unlock(&password).is_ok();
-                #[cfg(feature = "test-mode")]
-                let valid =
-                    password == TEST_MODE_PASSWORD && wallet.unlock(&TEST_MODE_PASSWORD).is_ok();
+                let valid = (!cfg!(feature = "test-mode") || password == TEST_MODE_PASSWORD)
+                    && wallet.unlock(&password).is_ok();
                 MESSAGE_QUEUE.send(Message::PasswordChecked(valid)).await;
+            }
+            SignerMessage::DeriveReceiveAddress { index } => {
+                show_receive_address(&wallet, &mut trng, saved, index).await;
             }
             SignerMessage::ReviewPsbt { request_id, bytes } => {
                 if !saved {

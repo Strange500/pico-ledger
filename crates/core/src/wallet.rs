@@ -1,7 +1,12 @@
-use alloc::{format, string::String, vec, vec::Vec};
-use bip39::Mnemonic;
-use bitcoin::bip32::{ChildNumber, DerivationPath, Xpriv, Xpub};
+use alloc::{
+    format,
+    string::{String, ToString},
+    vec::Vec,
+};
+use bip39::{Language, Mnemonic};
+use bitcoin::bip32::{ChildNumber, Xpriv, Xpub};
 use bitcoin::secp256k1::{All, Secp256k1};
+use bitcoin::{Address, CompressedPublicKey};
 use chacha20poly1305::aead::Aead;
 use chacha20poly1305::KeyInit;
 use chacha20poly1305::{ChaCha20Poly1305, Nonce};
@@ -17,6 +22,32 @@ static NETWORK: bitcoin::network::Network = bitcoin::network::Network::Testnet;
 pub const TEST_MODE_ENTROPY: [u8; 32] = [0; 32];
 /// Public passphrase/PIN used only by the explicitly unsafe firmware test mode.
 pub const TEST_MODE_PASSWORD: [&str; 8] = ["0"; 8];
+
+/// Entropy from a checksum-checked, 24-word English backup. Never format it for logs.
+#[derive(Clone, PartialEq, Eq, zeroize::ZeroizeOnDrop)]
+pub struct RecoveryPhrase([u8; 32]);
+
+impl core::fmt::Debug for RecoveryPhrase {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str("RecoveryPhrase([redacted])")
+    }
+}
+
+impl RecoveryPhrase {
+    pub fn from_words(words: &[&str; 24]) -> Result<Self, &'static str> {
+        let phrase = Zeroizing::new(words.join(" "));
+        let mnemonic = Mnemonic::parse_in_normalized(Language::English, &phrase)
+            .map_err(|_| "Check recovery words")?;
+        let (entropy, length) = mnemonic.to_entropy_array();
+        let entropy = Zeroizing::new(entropy);
+        if length != 32 {
+            return Err("Expected 24 recovery words");
+        }
+        let mut recovery = Self([0; 32]);
+        recovery.0.copy_from_slice(&entropy[..length]);
+        Ok(recovery)
+    }
+}
 
 /// Owns a backend key without exposing Copy/Clone. Cleanup also runs on early return.
 /// rust-bitcoin/secp256k1 internal copies and compiler spills remain outside this guard.
@@ -41,6 +72,20 @@ fn randomized_context(randomness: &mut [u8; 32]) -> Secp256k1<All> {
     let mut secp = Secp256k1::new();
     secp.seeded_randomize(&seed);
     secp
+}
+
+fn account_xpub(master: &Xpriv, secp: &Secp256k1<All>) -> Result<Xpub, &'static str> {
+    let path = [
+        ChildNumber::Hardened { index: 84 },
+        ChildNumber::Hardened { index: 1 },
+        ChildNumber::Hardened { index: 0 },
+    ];
+    let account = SecretXpriv(
+        master
+            .derive_priv(secp, &path)
+            .map_err(|_| "Account derivation failed")?,
+    );
+    Ok(Xpub::from_priv(secp, &account.0))
 }
 
 #[cfg(test)]
@@ -193,6 +238,29 @@ impl Wallet {
         self.encrypted = Some(encrypted);
         Ok(words)
     }
+
+    /// Restore the same wallet on an empty slot using its original eight-digit passphrase.
+    /// Another valid passphrase derives a different wallet. The caller supplies a fresh nonce.
+    /// The restored wallet starts locked, just like a wallet reloaded from storage.
+    pub fn restore(
+        &mut self,
+        phrase: &RecoveryPhrase,
+        password: &[&'static str; 8],
+        nonce: [u8; 12],
+    ) -> Result<(), &'static str> {
+        if self.is_initialized() {
+            return Err("Wallet already initialized");
+        }
+        if !password
+            .iter()
+            .all(|digit| matches!(digit.as_bytes(), [b'0'..=b'9']))
+        {
+            return Err("Expected eight digits");
+        }
+        self.encrypted = Some(encrypt_entropy(&phrase.0, password, nonce)?);
+        Ok(())
+    }
+
     pub fn lock(&mut self) {
         self.seed = None;
     }
@@ -217,22 +285,31 @@ impl Wallet {
     pub fn account_descriptor(&self, randomness: &mut [u8; 32]) -> Result<String, &'static str> {
         let secp = randomized_context(randomness);
         let master = self.master_key()?;
-        let account_path = DerivationPath::from(vec![
-            ChildNumber::from_hardened_idx(84).map_err(|_| "Invalid purpose")?,
-            ChildNumber::from_hardened_idx(1).map_err(|_| "Invalid coin type")?,
-            ChildNumber::from_hardened_idx(0).map_err(|_| "Invalid account")?,
-        ]);
-        let account = SecretXpriv(
-            master
-                .0
-                .derive_priv(&secp, &account_path)
-                .map_err(|_| "Account derivation failed")?,
-        );
         let fingerprint = master.0.fingerprint(&secp);
-        let account_public = Xpub::from_priv(&secp, &account.0);
+        let account_public = account_xpub(&master.0, &secp)?;
         Ok(format!(
             "wpkh([{fingerprint}/84h/1h/0h]{account_public}/<0;1>/*)"
         ))
+    }
+
+    /// Derives the indexed testnet BIP84 receive address from the unlocked wallet.
+    /// As with descriptor export, the caller supplies fresh blinding randomness.
+    pub fn receive_address(
+        &self,
+        randomness: &mut [u8; 32],
+        index: u32,
+    ) -> Result<String, &'static str> {
+        let secp = randomized_context(randomness);
+        let master = self.master_key()?;
+        let path = [
+            ChildNumber::Normal { index: 0 },
+            ChildNumber::from_normal_idx(index).map_err(|_| "Invalid receive index")?,
+        ];
+        let key = account_xpub(&master.0, &secp)?
+            .derive_pub(&secp, &path)
+            .map_err(|_| "Address derivation failed")?
+            .public_key;
+        Ok(Address::p2wpkh(&CompressedPublicKey(key), NETWORK).to_string())
     }
 
     /// Requires fresh CSPRNG/TRNG bytes for side-channel blinding, not host PSBT data

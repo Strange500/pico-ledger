@@ -1,0 +1,40 @@
+name: Extended Host Parser and UI Checks
+
+on:
+  schedule:
+    - cron: '20 7 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extended:
+    name: Run each fuzz target for two minutes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FUZZ_TOOLCHAIN: nightly-2026-12-20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install pinned fuzz tools
+        run: |
+          rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+          cargo "+$FUZZ_TOOLCHAIN" install cargo-fuzz --version 0.13.2 --locked
+      - name: Check all configured targets
+        shell: bash
+        run: |
+          cargo "+$FUZZ_TOOLCHAIN" metadata --locked --format-version 1 --manifest-path fuzz/Cargo.toml >/dev/null
+          target_list="$(cargo "+$FUZZ_TOOLCHAIN" fuzz list)"
+          test -n "$target_list"
+          failed=0
+          while IFS= read -r target; do
+            echo "::group::$target"
+            if ! cargo "+$FUZZ_TOOLCHAIN" fuzz run "$target" -- -max_total_time=120; then
+              failed=1
+            fi
+            echo '::endgroup::'
+          done <<< "$target_list"
+          exit "$failed"

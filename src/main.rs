@@ -22,8 +22,9 @@ use embassy_rp::peripherals::{I2C0, TRNG, USB};
 use embassy_rp::pio::{InterruptHandler as PioInterruptHandler, Pio};
 use embassy_rp::trng::{Config as TrngConfig, InterruptHandler as TrngInterruptHandler, Trng};
 use embassy_rp::usb::{Driver, InterruptHandler as UsbInterruptHandler};
-#[cfg(feature = "status-led")]
+#[cfg(any(feature = "status-led", feature = "resource-metrics"))]
 use embassy_time::{Duration, Timer};
+#[cfg(not(feature = "resource-metrics"))]
 use embedded_alloc::LlffHeap as Heap;
 use panic_probe as _;
 #[cfg(feature = "status-led")]
@@ -49,9 +50,16 @@ use crate::wallet_storage::WalletStorage;
 
 #[macro_use]
 mod macros;
+#[cfg(feature = "resource-metrics")]
+mod resource_metrics;
 mod signals;
 mod tasks;
 mod wallet_storage;
+
+#[cfg(feature = "resource-metrics")]
+use resource_metrics::MeasuredHeap as Heap;
+
+const HEAP_BYTES: usize = 128 * 1024;
 
 #[global_allocator]
 static HEAP: Heap = Heap::empty();
@@ -93,7 +101,7 @@ macro_rules! spawn_task {
 async fn main(spawner: Spawner) {
     #[allow(unsafe_code)]
     unsafe {
-        embedded_alloc::init!(HEAP, 128 * 1024);
+        embedded_alloc::init!(HEAP, HEAP_BYTES);
     }
 
     let p = embassy_rp::init(Config::default());
@@ -114,6 +122,8 @@ async fn main(spawner: Spawner) {
     let usb_driver = Driver::new(p.USB, Irqs);
     spawn_task!(spawner, usb_task(usb_driver), "USB Device");
     log_info!("RP2350 (Pico 2 WH) booted - USB serial active");
+    #[cfg(feature = "resource-metrics")]
+    spawn_task!(spawner, report_resources(), "Resource Metrics");
 
     // --- 2. Générateur Aléatoire (TRNG) ---
     let trng = Trng::new(p.TRNG, Irqs, TrngConfig::default());
@@ -168,5 +178,19 @@ async fn main(spawner: Spawner) {
             control.gpio_set(0, led_on).await;
             Timer::after(delay).await;
         }
+    }
+}
+
+#[cfg(feature = "resource-metrics")]
+#[embassy_executor::task]
+async fn report_resources() {
+    loop {
+        Timer::after(Duration::from_secs(10)).await;
+        log_info!(
+            "resource heap peak={} capacity={} failed_request={}",
+            HEAP.peak(),
+            HEAP_BYTES,
+            HEAP.largest_failed_request(),
+        );
     }
 }

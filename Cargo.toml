@@ -7,12 +7,13 @@ resolver = "2"
 [package]
 edition = "2021"
 name = "pico-ledger"
-version = "0.1.0"
+version = "1.0.0-rc.1"
 license = "MIT OR Apache-2.0"
 
 [features]
 default = []
 status-led = ["dep:cyw43", "dep:cyw43-firmware", "dep:cyw43-pio"]
+resource-metrics = ["dep:critical-section"]
 # NEVER use this feature with real funds. It replaces wallet entropy and the
 # passphrase with public constants so every test device has the same keys.
 test-mode = ["pico-ledger-core/test-mode"]
@@ -22,6 +23,7 @@ buoyant = "0.7.1"
 embedded-graphics = "0.8.2"
 pico-ledger-core = { path = "crates/core" }
 cortex-m-rt = "0.7"
+critical-section = { version = "1", optional = true }
 
 ssd1306 = { version = "0.10.0", features = ["async"] }
 embassy-executor = { version = "0.10.0", features = [

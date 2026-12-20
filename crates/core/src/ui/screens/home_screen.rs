@@ -15,6 +15,11 @@ use crate::{
 
 enum Phase {
     Idle(&'static str),
+    ReceivePending(u32),
+    ReceiveAddress {
+        index: u32,
+        address: String,
+    },
     Reviewing {
         request_id: u32,
         review: TransactionReview,
@@ -24,6 +29,8 @@ enum Phase {
     DescriptorConfirmation(u32),
     Exporting(u32),
 }
+
+const LAST_RECEIVE_INDEX: u32 = (1 << 31) - 1;
 
 pub struct HomeScreen {
     phase: Phase,
@@ -69,12 +76,7 @@ fn review_rows(review: &TransactionReview, page: usize) -> [String; 6] {
         };
         rows[0] = format!("{kind} {}/{count}", page + 1);
         rows[1] = format!("{} sat", output.amount_sat);
-        for (row, chunk) in rows[2..5]
-            .iter_mut()
-            .zip(output.address.as_bytes().chunks(20))
-        {
-            *row = core::str::from_utf8(chunk).unwrap_or("INVALID").into();
-        }
+        write_address_rows(&mut rows[2..5], &output.address);
     } else {
         let sent: u64 = review
             .outputs
@@ -91,6 +93,25 @@ fn review_rows(review: &TransactionReview, page: usize) -> [String; 6] {
             "L: Back  Both: Sign".into(),
         ];
     }
+    rows
+}
+
+fn write_address_rows(rows: &mut [String], address: &str) {
+    for (row, chunk) in rows.iter_mut().zip(address.as_bytes().chunks(20)) {
+        *row = core::str::from_utf8(chunk).unwrap_or("INVALID").into();
+    }
+}
+
+fn receive_rows(index: u32, address: &str) -> [String; 6] {
+    let mut rows = [
+        "Receive".into(),
+        format!("Testnet #{index}"),
+        String::new(),
+        String::new(),
+        String::new(),
+        "L/R:Index Both:Done".into(),
+    ];
+    write_address_rows(&mut rows[2..5], address);
     rows
 }
 
@@ -111,6 +132,15 @@ impl HomeScreen {
     pub fn view(&self) -> impl View<BinaryColor, AppModel> + use<> {
         let rows = match &self.phase {
             Phase::Reviewing { review, page, .. } => review_rows(review, *page),
+            Phase::ReceivePending(_) => [
+                "Receive".into(),
+                "Deriving address...".into(),
+                String::new(),
+                String::new(),
+                String::new(),
+                "Both: Done".into(),
+            ],
+            Phase::ReceiveAddress { index, address } => receive_rows(*index, address),
             Phase::DescriptorConfirmation(_) => [
                 "Watch-only".into(),
                 "Host can see your".into(),
@@ -132,7 +162,11 @@ impl HomeScreen {
                     String::new(),
                     String::new(),
                     String::new(),
-                    String::new(),
+                    if matches!(phase, Phase::Idle(_)) {
+                        "R: Receive".into()
+                    } else {
+                        String::new()
+                    },
                 ]
             }
         };
@@ -152,6 +186,38 @@ impl HomeScreen {
 
     pub fn update(&mut self, message: Message, effects: &mut impl Effects) -> Option<AppModel> {
         match (&mut self.phase, message) {
+            (Phase::Idle(_), Message::Next) => self.show_receive_address(0, effects),
+            (Phase::ReceivePending(current), Message::ReceiveAddress { index, result })
+                if *current == index =>
+            {
+                self.phase = match result {
+                    Ok(address) => Phase::ReceiveAddress { index, address },
+                    Err(_) => Phase::Idle("Address unavailable"),
+                };
+            }
+            (Phase::ReceiveAddress { index, .. }, Message::Next) if *index < LAST_RECEIVE_INDEX => {
+                let next = *index + 1;
+                self.show_receive_address(next, effects);
+            }
+            (Phase::ReceiveAddress { index, .. }, Message::Back) if *index != 0 => {
+                let previous = *index - 1;
+                self.show_receive_address(previous, effects);
+            }
+            (Phase::ReceivePending(_) | Phase::ReceiveAddress { .. }, Message::Select) => {
+                self.phase = Phase::Idle("Waiting for USB");
+            }
+            (
+                Phase::ReceivePending(_) | Phase::ReceiveAddress { .. },
+                Message::PsbtReview { request_id, .. },
+            ) => {
+                let _ = effects.send(SignerMessage::RejectPsbt { request_id });
+            }
+            (
+                Phase::ReceivePending(_) | Phase::ReceiveAddress { .. },
+                Message::DescriptorReview { request_id },
+            ) => {
+                let _ = effects.send(SignerMessage::RejectDescriptor { request_id });
+            }
             (Phase::Idle(_), Message::PsbtReview { request_id, review }) => {
                 self.phase = Phase::Reviewing {
                     request_id,
@@ -245,6 +311,15 @@ impl HomeScreen {
         }
         None
     }
+
+    fn show_receive_address(&mut self, index: u32, effects: &mut impl Effects) {
+        if effects
+            .send(SignerMessage::DeriveReceiveAddress { index })
+            .is_ok()
+        {
+            self.phase = Phase::ReceivePending(index);
+        }
+    }
 }
 
 impl Default for HomeScreen {
@@ -256,7 +331,104 @@ impl Default for HomeScreen {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::signals::CommandQueueFull;
     use bitcoin::{hashes::Hash, Txid};
+
+    struct LastCommand(Option<SignerMessage>);
+
+    impl Effects for LastCommand {
+        fn send(&mut self, command: SignerMessage) -> Result<(), CommandQueueFull> {
+            self.0 = Some(command);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn receive_shows_every_character_and_checks_response_index() {
+        let address = "tb1qmkeqzr4mxnhpzayzwgxllg6jjs5w5ej0kyhwnp";
+        let mut screen = HomeScreen::new();
+        let mut effects = LastCommand(None);
+        screen.update(Message::Next, &mut effects);
+        assert_eq!(
+            effects.0.take(),
+            Some(SignerMessage::DeriveReceiveAddress { index: 0 })
+        );
+        screen.update(
+            Message::ReceiveAddress {
+                index: 1,
+                result: Ok(address.into()),
+            },
+            &mut effects,
+        );
+        assert!(matches!(screen.phase, Phase::ReceivePending(0)));
+        screen.update(
+            Message::ReceiveAddress {
+                index: 0,
+                result: Ok(address.into()),
+            },
+            &mut effects,
+        );
+        let Phase::ReceiveAddress {
+            index,
+            address: shown,
+        } = &screen.phase
+        else {
+            panic!("expected a receive address");
+        };
+        let rows = receive_rows(*index, shown);
+        assert_eq!(rows[1], "Testnet #0");
+        assert_eq!(rows[2..5].concat(), address);
+        assert!(rows.iter().all(|row| row.len() <= 20));
+        screen.update(Message::Back, &mut effects);
+        assert!(effects.0.is_none());
+        screen.update(Message::Next, &mut effects);
+        assert_eq!(
+            effects.0.take(),
+            Some(SignerMessage::DeriveReceiveAddress { index: 1 })
+        );
+        screen.update(
+            Message::ReceiveAddress {
+                index: 1,
+                result: Ok(address.into()),
+            },
+            &mut effects,
+        );
+        screen.update(Message::Back, &mut effects);
+        assert_eq!(
+            effects.0.take(),
+            Some(SignerMessage::DeriveReceiveAddress { index: 0 })
+        );
+        screen.update(Message::Select, &mut effects);
+        assert!(matches!(screen.phase, Phase::Idle(_)));
+        assert!(effects.0.is_none());
+    }
+
+    #[test]
+    fn receive_rejects_usb_review_without_leaving_the_screen() {
+        let mut screen = HomeScreen::new();
+        let mut effects = LastCommand(None);
+        screen.update(Message::Next, &mut effects);
+        screen.update(Message::DescriptorReview { request_id: 7 }, &mut effects);
+        assert_eq!(
+            effects.0.take(),
+            Some(SignerMessage::RejectDescriptor { request_id: 7 })
+        );
+        screen.update(
+            Message::ReceiveAddress {
+                index: 0,
+                result: Ok("tb1qexample".into()),
+            },
+            &mut effects,
+        );
+        assert!(matches!(
+            screen.phase,
+            Phase::ReceiveAddress { index: 0, .. }
+        ));
+        assert!(effects.0.is_none());
+        screen.update(Message::Select, &mut effects);
+        assert!(matches!(screen.phase, Phase::Idle(_)));
+        assert!(effects.0.is_none());
+    }
 
     #[test]
     fn confirmation_reports_lock_conditions_and_replacement() {

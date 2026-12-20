@@ -23,51 +23,73 @@ structural checker. Install nightly and cargo-fuzz as described in
 `cargo +nightly fuzz run psbt_structure`. For a short smoke campaign, use
 `cargo +nightly fuzz run psbt_structure -- -max_total_time=30`.
 
-The harness checks that arbitrary bytes do not crash the structural parser.
-It does not yet fuzz transaction authorization or signing, which require valid
-wallet state and a confirmation flow. CI runs a 30-second smoke campaign for
+The structure harness checks that arbitrary bytes do not crash the structural
+parser. CI runs a 30-second smoke campaign for
 each fuzz target on pushes and pull requests in the `Security Fuzz Smoke Tests`
 job.
 
 The `fuzz/usb_header` target exercises the fixed-size USB header decoder with
 arbitrary bytes, padding short inputs to a complete header. It checks that
-untrusted header data cannot crash the decoder. CI runs a 30-second smoke
+accepted headers re-encode to the same bytes. CI runs a 30-second smoke
 campaign for this target as part of the fuzz job as well.
 
-The `fuzz/wallet_record` target exercises loading an encrypted wallet record
-from arbitrary bytes padded to the fixed record size. It checks malformed
-record headers and checksums for parser crashes. It does not attempt password
-recovery or fuzz the signing authorization flow.
+The `fuzz/wallet_record` target exercises loading a fixed-size encrypted
+record with a fuzzed prefix and a synthetic record as the baseline. Accepted
+records must reopen locked and serialize byte for byte.
 
 The `fuzz/psbt_signing` target calls the public wallet signing entry point with
-arbitrary PSBT bytes and a deterministic synthetic wallet. Its approval callback
-always approves only inside this host fuzz harness. A valid synthetic PSBT seed
-lets the fuzzer mutate inputs through transaction, BIP32 origin, and signing
-validation. The `fuzz/pin_flow` target feeds arbitrary button-event sequences
-through PIN creation and unlock screens. Mnemonic restore is not a separate
-input path in the current product. Seed phrases are displayed for backup and
-the wallet is recovered from its encrypted entropy record.
+arbitrary PSBT bytes and a deterministic synthetic wallet. The host harness
+checks that invalid inputs never reach the approval callback, refusal produces
+no signed output, and approved output preserves the review. The hardware
+runbook verifies physical approval. A valid synthetic PSBT seed exercises the
+accepted path. The `fuzz/pin_flow` target feeds arbitrary button-event sequences
+through PIN creation and unlock screens. On-device restore and backup word
+verification have dedicated host regression tests.
 
 ## Verify a backup
 
-Run the [recovery check](../docs/development.md#backup-and-recovery-check). The host
-test discards the original wallet and re-derives the first receive address from
-synthetic recovery words and the correct code. It also checks that a different
-code derives a different address. A separate test loads the saved record locked, rejects a wrong code, checks the same account after unlock, and rejects corruption. The [power-cycle test](../docs/development.md#storage-and-power-cycle-check) remains open on a physical Pico.
+Run the [recovery check](../docs/development.md#backup-and-recovery-check). Host
+tests cover the complete English word list, a wrong backup answer, an invalid
+restore checksum, repeated code entry, a save failure and retry, and the same
+account after booting with the restored record. Repeat the restore on an empty
+physical Pico slot and compare its first receive address. The [power-cycle
+test](../docs/development.md#storage-and-power-cycle-check) also remains open.
+
+## Verify receive addresses on a Pico
+
+Export the watch-only descriptor and compare `address wallet.desc 0 0` with
+Receive index 0 on the unlocked Pico. Advance to index 1 and compare again
+with `address wallet.desc 0 1`. Check the first and last characters and the
+whole address between them. Press both buttons to return home. The host suite
+compares device and CLI derivation, including the valid index boundary, and
+verifies that the locked wallet refuses derivation.
 
 ## Verify USB signing on a Pico
 
 Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.
 
-Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. On a fresh test slot, start setup with the right button, enter and confirm the eight-zero code, and finish the backup to save. On later boots, unlock with the same code. If the device locks, re-enter the code and retry the sign command.
+Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. On a fresh test slot, start setup with the right button, enter and confirm the eight-zero code, verify backup words 4 and 12 (`abandon`) and 24 (`art`), then save. On later boots, unlock with the same code. If the device locks, re-enter the code and retry the sign command.
 
 Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 9,000 sat change, and 1,000 sat fee. At the final screen, press both buttons. Expect the host to write `signed.psbt` with a partial signature. Repeat and cancel from the first review screen to check rejection.
 
 ## Open hardware checks
 
+Use the [v1 hardware runbook](../docs/v1-hardware-validation.md) and
+[results sheet](../docs/v1-hardware-results.md) for candidate testing. The suite
+includes standard firmware recovery, upgrade, Bitcoin Core testnet4 and
+resource measurements under the synthetic stress fixture.
+
 The host tests, cross-builds, and software OLED render have been exercised for PR #24. A physical Pico is still needed to verify button timing, the OLED, USB signing and rejection end to end.
 
 On hardware, also check that an expired approval is cancelled and that queued requests cannot extend an expired lock deadline.
+
+## Build and verify testnet release candidates
+
+The [candidate guide](../docs/release-candidates.md) explains how to obtain and
+verify the regular Pico 2 W UF2 and Linux CLI, repeat the build, and record
+hardware results for the same commit. The companion workflows check dependency
+advisories and policy, scan commit history, report host coverage, and run
+longer fuzz checks. Candidate builds are retained as Actions artifacts.
 
 ## Repository audit follow-ups
 

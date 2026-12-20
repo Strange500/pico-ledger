@@ -13,6 +13,8 @@ use crate::ui::state::AppModel;
 pub enum LoadingReason {
     GeneratingSeedPhrase,
     CheckingPassword,
+    RestoringWallet,
+    RetryRestoreSave,
     StorageFault,
 }
 
@@ -29,15 +31,25 @@ impl LoadingScreen {
         let (title, status) = match self.loading_reason {
             LoadingReason::GeneratingSeedPhrase => ("Please wait", "Creating wallet..."),
             LoadingReason::CheckingPassword => ("Please wait", "Checking code..."),
+            LoadingReason::RestoringWallet => ("Please wait", "Saving wallet..."),
+            LoadingReason::RetryRestoreSave => ("Wallet storage", "Save failed"),
             LoadingReason::StorageFault => ("Wallet storage", "Storage unavailable"),
         };
-        screen(title, Text::new(status, &FONT_6X10), "")
+        screen(
+            title,
+            Text::new(status, &FONT_6X10),
+            if self.loading_reason == LoadingReason::RetryRestoreSave {
+                "R: Retry save"
+            } else {
+                ""
+            },
+        )
     }
 
     pub fn update(
         &mut self,
         message: Message,
-        _effects: &mut impl crate::signals::Effects,
+        effects: &mut impl crate::signals::Effects,
     ) -> Option<AppModel> {
         match message {
             Message::SeedPhraseGenerated(words) => {
@@ -57,6 +69,27 @@ impl LoadingScreen {
                 } else {
                     None
                 }
+            }
+            Message::WalletSaved(true) if self.loading_reason == LoadingReason::RestoringWallet => {
+                Some(AppModel::Lock(PinScreen::new()))
+            }
+            Message::WalletSaved(false)
+                if self.loading_reason == LoadingReason::RestoringWallet =>
+            {
+                self.loading_reason = LoadingReason::RetryRestoreSave;
+                None
+            }
+            Message::RestoreRejected if self.loading_reason == LoadingReason::RestoringWallet => {
+                Some(AppModel::Loading(Self::new(LoadingReason::StorageFault)))
+            }
+            Message::Next if self.loading_reason == LoadingReason::RetryRestoreSave => {
+                if effects
+                    .send(crate::signals::SignerMessage::SaveWallet)
+                    .is_ok()
+                {
+                    self.loading_reason = LoadingReason::RestoringWallet;
+                }
+                None
             }
             _ => None,
         }

@@ -294,6 +294,19 @@ fn seed_backup_waits_for_a_successful_flash_save() {
     }
     app.update(Message::Next, &mut effects);
     app.update(Message::Next, &mut effects);
+    assert!(effects.commands.is_empty());
+    for event in crate::ui::screens::word_picker::enter_word("ability", false) {
+        app.update(event, &mut effects);
+    }
+    assert!(effects.commands.is_empty());
+    app.update(Message::Next, &mut effects);
+    for _ in 0..3 {
+        for event in crate::ui::screens::word_picker::enter_word("abandon", false) {
+            app.update(event, &mut effects);
+        }
+    }
+    assert!(effects.commands.is_empty());
+    app.update(Message::Next, &mut effects);
     assert_eq!(effects.commands, [SignerMessage::SaveWallet]);
     assert!(matches!(app, AppModel::SeedPhrase(_)));
     app.update(Message::Next, &mut effects);
@@ -311,18 +324,116 @@ fn seed_backup_waits_for_a_successful_flash_save() {
     app.update(Message::Back, &mut effects);
     assert!(matches!(app, AppModel::SeedPhrase(_)));
 }
+
+#[test]
+fn restored_wallet_reopens_locked_and_matches_the_original() {
+    let mut original = Wallet::default();
+    let words = original.generate(&mut [3; 32], &PASSWORD, [9; 12]).unwrap();
+    let phrase = RecoveryPhrase::from_words(&words).unwrap();
+    let expected = original.account_descriptor(&mut [1; 32]).unwrap();
+    let mut restored = Wallet::default();
+    restored.restore(&phrase, &PASSWORD, [7; 12]).unwrap();
+    assert_eq!(
+        restored.account_descriptor(&mut [2; 32]),
+        Err("Wallet locked")
+    );
+    let record = restored.encrypted_record().unwrap();
+    assert_eq!(
+        restored.restore(&phrase, &WRONG, [5; 12]),
+        Err("Wallet already initialized")
+    );
+    assert_eq!(restored.encrypted_record().unwrap(), record);
+    let mut reopened = Wallet::from_encrypted_record(&record).unwrap();
+    assert!(reopened.unlock(&WRONG).is_err());
+    reopened.unlock(&PASSWORD).unwrap();
+    assert_eq!(reopened.account_descriptor(&mut [3; 32]).unwrap(), expected);
+}
+
+#[test]
+#[cfg(not(feature = "test-mode"))]
+fn restore_requires_valid_words_and_two_matching_codes_then_waits_for_flash() {
+    use crate::ui::screens::word_picker::enter_word;
+
+    let mut app = AppModel::Init(InitScreen::new());
+    let mut effects = Recorder::default();
+    app.update(Message::Back, &mut effects);
+    for step in 0..24 {
+        for event in enter_word("abandon", step != 0) {
+            app.update(event, &mut effects);
+        }
+    }
+    // All 24 "abandon" words fail the BIP39 checksum. Re-enter the last word.
+    for event in enter_word("art", true) {
+        app.update(event, &mut effects);
+    }
+    app.update(Message::Next, &mut effects);
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+    for _ in 0..8 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert!(effects.commands.is_empty());
+    app.update(Message::Next, &mut effects);
+    for _ in 0..8 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert!(
+        effects.commands.is_empty(),
+        "mismatched code must not initialize"
+    );
+    for _ in 0..16 {
+        app.update(Message::Select, &mut effects);
+    }
+    assert!(matches!(app, AppModel::Loading(_)));
+    assert!(matches!(
+        effects.commands.as_slice(),
+        [SignerMessage::RestoreWallet {
+            password: ["0", "0", "0", "0", "0", "0", "0", "0"],
+            ..
+        }]
+    ));
+    app.update(Message::WalletSaved(false), &mut effects);
+    assert!(matches!(app, AppModel::Loading(_)));
+    app.update(Message::Next, &mut effects);
+    assert_eq!(effects.commands.last(), Some(&SignerMessage::SaveWallet));
+    app.update(Message::WalletSaved(true), &mut effects);
+    assert!(matches!(app, AppModel::Lock(_)));
+}
+
+#[test]
+fn restore_menu_is_hidden_in_test_mode_or_can_be_cancelled() {
+    let mut app = AppModel::Init(InitScreen::new());
+    let mut effects = Recorder::default();
+    app.update(Message::Back, &mut effects);
+    if cfg!(feature = "test-mode") {
+        assert!(matches!(app, AppModel::Init(_)));
+    } else {
+        assert!(matches!(app, AppModel::Restore(_)));
+        app.update(Message::Back, &mut effects);
+        app.update(Message::Select, &mut effects);
+        assert!(matches!(app, AppModel::Init(_)));
+    }
+    assert!(effects.commands.is_empty());
+}
 #[test]
 fn lock_and_password_responses_drive_navigation() {
     let mut app = AppModel::Home(crate::ui::screens::home_screen::HomeScreen::new());
     let mut effects = Recorder::default();
     app.update(Message::Next, &mut effects);
-    assert!(
-        effects.commands.is_empty(),
-        "Home must never request blind signing"
+    assert_eq!(
+        effects.commands.pop(),
+        Some(SignerMessage::DeriveReceiveAddress { index: 0 })
     );
     app.update(Message::Lock, &mut effects);
     assert!(matches!(app, AppModel::Lock(_)));
     assert_eq!(effects.commands.pop(), Some(SignerMessage::Lock));
+    app.update(
+        Message::ReceiveAddress {
+            index: 0,
+            result: Ok("tb1qexample".into()),
+        },
+        &mut effects,
+    );
+    assert!(matches!(app, AppModel::Lock(_)));
     for _ in 0..8 {
         app.update(Message::Select, &mut effects);
     }

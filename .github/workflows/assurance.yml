@@ -1,0 +1,79 @@
+name: Dependency and Host Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '20 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: RustSec and dependency policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Check firmware and CLI dependencies
+        run: |
+          cargo deny --locked --workspace --all-features check advisories sources
+          cargo deny --locked --workspace check licenses
+      - name: Check fuzz harness dependencies
+        run: cargo deny --locked --config deny.toml --manifest-path fuzz/Cargo.toml check advisories licenses sources
+
+  secrets:
+    name: Scan tracked history for secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run Gitleaks
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/gitleaks_8.30.1_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" \
+            --output "$archive"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$archive" | sha256sum --check
+          tar --extract --gzip --file "$archive" --directory "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts=HEAD .
+
+  host-coverage:
+    if: github.event_name != 'schedule'
+    name: Report portable Rust and CLI coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      HOST_TOOLCHAIN: '1.99.1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - name: Measure coverage without a minimum percentage
+        shell: bash
+        run: |
+          rustup toolchain install "$HOST_TOOLCHAIN" --profile minimal --component llvm-tools-preview
+          cargo "+$HOST_TOOLCHAIN" llvm-cov --locked -p pico-ledger-core -p pico-ledger-cli \
+            --target x86_64-unknown-linux-gnu --summary-only \
+            --ignore-filename-regex '(/tests/|/tests\.rs$)' | tee "$RUNNER_TEMP/host-coverage.txt"
+          {
+            printf '## Host-executable Rust coverage\n\nThis report covers the portable core and CLI. Physical Pico checks are documented separately.\n\n'
+            printf '\x60\x60\x60text\n'
+            cat "$RUNNER_TEMP/host-coverage.txt"
+            printf '\x60\x60\x60\n'
+          } >> "$GITHUB_STEP_SUMMARY"
