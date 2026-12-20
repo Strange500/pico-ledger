@@ -21,7 +21,7 @@ fn usage(program: &str) {
     eprintln!("  {program} --port <serial-port> export-descriptor <wallet.desc>");
     eprintln!("  {program} --port <serial-port> sign <input.psbt> [output.psbt]");
     eprintln!("  {program} address <wallet.desc> <chain> <index>");
-    eprintln!("  {program} test-fixture <output-directory>");
+    eprintln!("  {program} test-fixture <output-directory> [--stress]");
     eprintln!("  {program} make-psbt <wallet.desc> <previous-tx.hex> <vout> <input-index>");
     eprintln!("    <recipient> <amount-sat> <fee-sat> <change-index> <output.psbt>");
 }
@@ -112,11 +112,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     if args.get(1).is_some_and(|command| command == "test-fixture") {
-        if args.len() != 3 {
+        let stress = args.len() == 4 && args[3] == "--stress";
+        if args.len() != 3 && !stress {
             usage(&args[0]);
             return Err("Invalid test-fixture arguments".into());
         }
-        let fixture = psbt_builder::test_fixture()?;
+        let fixture = if stress {
+            psbt_builder::stress_fixture()?
+        } else {
+            psbt_builder::test_fixture()?
+        };
         let directory = Path::new(&args[2]);
         fs::create_dir_all(directory)?;
         write_new(directory.join("wallet.desc"), fixture.descriptor.as_bytes())?;
@@ -125,7 +130,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             fixture.previous_transaction_hex.as_bytes(),
         )?;
         write_new(directory.join("unsigned.psbt"), &fixture.psbt)?;
-        let manifest = format!(
+        let manifest = if stress {
+            format!(
+                "UNSAFE deterministic stress fixture - NEVER send funds to these addresses\n\
+                 device PIN: 00000000\n\
+                 funding address (m/84'/1'/0'/0/0): {}\n\
+                 first recipient address (m/84'/1'/0'/0/1): {}\n\
+                 unsigned PSBT: {} bytes, eight inputs, eight outputs\n\
+                 synthetic inputs: 800000 sat total\n\
+                 seven recipients: 100000 sat each\n\
+                 change: 99000 sat\n\
+                 fee: 1000 sat\n\
+                 The synthetic previous transaction is not on Bitcoin testnet; the signed PSBT cannot be broadcast.\n",
+                fixture.funding_address, fixture.recipient_address, fixture.psbt.len(),
+            )
+        } else {
+            format!(
             "UNSAFE deterministic test fixture - NEVER send funds to these addresses\n\
              device PIN: 00000000\n\
              funding address (m/84'/1'/0'/0/0): {}\n\
@@ -135,8 +155,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
              change: 9000 sat\n\
              fee: 1000 sat\n\
              The synthetic previous transaction is not on Bitcoin testnet; the signed PSBT cannot be broadcast.\n",
-            fixture.funding_address, fixture.recipient_address
-        );
+                fixture.funding_address, fixture.recipient_address
+            )
+        };
         write_new(directory.join("README.txt"), manifest.as_bytes())?;
         println!(
             "deterministic test fixture written to {}",
@@ -144,7 +165,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         );
         println!("device PIN: 00000000");
         println!("funding address: {}", fixture.funding_address);
-        println!("recipient address: {}", fixture.recipient_address);
+        if stress {
+            println!("first recipient address: {}", fixture.recipient_address);
+        } else {
+            println!("recipient address: {}", fixture.recipient_address);
+        }
         println!("WARNING: public test keys; never send funds to these addresses");
         return Ok(());
     }
