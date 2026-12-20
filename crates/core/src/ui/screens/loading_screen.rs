@@ -13,6 +13,7 @@ use crate::ui::state::AppModel;
 pub enum LoadingReason {
     GeneratingSeedPhrase,
     CheckingPassword,
+    StorageFault,
 }
 
 pub struct LoadingScreen {
@@ -25,11 +26,12 @@ impl LoadingScreen {
     }
 
     pub fn view(&self) -> impl View<BinaryColor, AppModel> {
-        let status = match self.loading_reason {
-            LoadingReason::GeneratingSeedPhrase => "Creating wallet...",
-            LoadingReason::CheckingPassword => "Checking code...",
+        let (title, status) = match self.loading_reason {
+            LoadingReason::GeneratingSeedPhrase => ("Please wait", "Creating wallet..."),
+            LoadingReason::CheckingPassword => ("Please wait", "Checking code..."),
+            LoadingReason::StorageFault => ("Wallet storage", "Storage unavailable"),
         };
-        screen("Please wait", Text::new(status, &FONT_6X10), "")
+        screen(title, Text::new(status, &FONT_6X10), "")
     }
 
     pub fn update(

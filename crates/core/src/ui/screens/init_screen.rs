@@ -31,7 +31,7 @@ impl InitScreen {
                     },
                     &FONT_6X10,
                 ),
-                Text::new("Clears on reboot", &FONT_6X10),
+                Text::new("Saved after backup", &FONT_6X10),
             )),
             "R: Start setup",
         )

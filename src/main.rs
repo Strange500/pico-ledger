@@ -29,17 +29,29 @@ use panic_probe as _;
 #[cfg(feature = "status-led")]
 use static_cell::StaticCell;
 
+use pico_ledger_core::ui::{
+    screens::{
+        init_screen::InitScreen,
+        loading_screen::{LoadingReason, LoadingScreen},
+        pin_screen::PinScreen,
+    },
+    state::AppModel,
+};
+use pico_ledger_core::wallet::Wallet;
+
 use crate::tasks::button::dual_button_task;
 use crate::tasks::display::display_task;
 use crate::tasks::signer::signer_task;
 use crate::tasks::usb::usb_task;
 #[cfg(feature = "status-led")]
 use crate::tasks::wifi::cyw43_task;
+use crate::wallet_storage::WalletStorage;
 
 #[macro_use]
 mod macros;
 mod signals;
 mod tasks;
+mod wallet_storage;
 
 #[global_allocator]
 static HEAP: Heap = Heap::empty();
@@ -85,6 +97,18 @@ async fn main(spawner: Spawner) {
     }
 
     let p = embassy_rp::init(Config::default());
+    let mut storage = WalletStorage::new(p.FLASH);
+    let (wallet, initial) = match storage.load() {
+        Ok(Some(wallet)) => (wallet, AppModel::Lock(PinScreen::new())),
+        Ok(None) => (Wallet::default(), AppModel::Init(InitScreen::new())),
+        Err(error) => {
+            log_error!("Cannot load wallet: {}", error);
+            (
+                Wallet::default(),
+                AppModel::Loading(LoadingScreen::new(LoadingReason::StorageFault)),
+            )
+        }
+    };
 
     // --- 1. USB CDC-ACM ---
     let usb_driver = Driver::new(p.USB, Irqs);
@@ -93,13 +117,13 @@ async fn main(spawner: Spawner) {
 
     // --- 2. Générateur Aléatoire (TRNG) ---
     let trng = Trng::new(p.TRNG, Irqs, TrngConfig::default());
-    spawn_task!(spawner, signer_task(trng), "Signer Task");
+    spawn_task!(spawner, signer_task(trng, wallet, storage), "Signer Task");
 
     // --- 3. Écran OLED ---
     let mut i2c_config = I2cConfig::default();
     i2c_config.frequency = 400_000;
     let i2c = I2c::new_async(p.I2C0, p.PIN_5, p.PIN_4, Irqs, i2c_config);
-    spawn_task!(spawner, display_task(i2c), "Display Task");
+    spawn_task!(spawner, display_task(i2c, initial), "Display Task");
 
     // --- 4. Boutons Physiques ---
     let btn_next = Input::new(p.PIN_2, Pull::Up);

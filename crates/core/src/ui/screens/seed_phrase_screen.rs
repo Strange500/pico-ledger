@@ -7,18 +7,30 @@ use buoyant::{
 use embedded_graphics::mono_font::ascii::FONT_6X10;
 use embedded_graphics::pixelcolor::BinaryColor;
 
-use crate::signals::Message;
+use crate::signals::{Message, SignerMessage};
 use crate::ui::screens::home_screen::HomeScreen;
 use crate::ui::state::AppModel;
+
+#[derive(PartialEq, Eq)]
+enum SaveState {
+    Reviewing,
+    Saving,
+    Failed,
+}
 
 pub struct SeedPhraseScreen {
     pub words: [&'static str; 24],
     pub step: usize,
+    save: SaveState,
 }
 
 impl SeedPhraseScreen {
     pub fn new(words: [&'static str; 24]) -> Self {
-        Self { words, step: 0 }
+        Self {
+            words,
+            step: 0,
+            save: SaveState::Reviewing,
+        }
     }
 
     pub fn view(&self) -> impl View<BinaryColor, AppModel> + use<> {
@@ -29,9 +41,11 @@ impl SeedPhraseScreen {
             _ => ["", "", ""],
         };
 
-        let controls = match self.step {
-            0 => "R: Next",
-            7 => "L: Back  R: Finish",
+        let controls = match (&self.save, self.step) {
+            (SaveState::Saving, _) => "Saving wallet...",
+            (SaveState::Failed, 7) => "Save failed. R:Retry",
+            (_, 0) => "R: Next",
+            (_, 7) => "L: Back  R: Finish",
             _ => "L: Back  R: Next",
         };
         screen(
@@ -49,22 +63,31 @@ impl SeedPhraseScreen {
     pub fn update(
         &mut self,
         message: Message,
-        _effects: &mut impl crate::signals::Effects,
+        effects: &mut impl crate::signals::Effects,
     ) -> Option<AppModel> {
         match message {
-            Message::Next => {
+            Message::WalletSaved(true) if self.save == SaveState::Saving => {
+                return Some(AppModel::Home(HomeScreen::new()));
+            }
+            Message::WalletSaved(false) if self.save == SaveState::Saving => {
+                self.save = SaveState::Failed;
+            }
+            Message::Next if self.save != SaveState::Saving => {
                 if self.step < 7 {
                     self.step += 1;
-                    None
                 } else {
-                    Some(AppModel::Home(HomeScreen::new()))
+                    self.save = if effects.send(SignerMessage::SaveWallet).is_ok() {
+                        SaveState::Saving
+                    } else {
+                        SaveState::Failed
+                    };
                 }
             }
-            Message::Back => {
+            Message::Back if self.save != SaveState::Saving => {
                 self.step = self.step.saturating_sub(1);
-                None
             }
-            _ => None,
+            _ => {}
         }
+        None
     }
 }

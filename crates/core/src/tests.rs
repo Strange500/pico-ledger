@@ -52,7 +52,7 @@ fn hex<const N: usize>(text: &str) -> [u8; N] {
 #[test]
 fn pbkdf2_matches_independent_vector() {
     assert_eq!(
-        derive_encryption_key(&PASSWORD),
+        derive_encryption_key(&PASSWORD, b"pico-ledger-salt"),
         hex::<32>("a4ae140c8d00062c4405d7b437a1e380d6a7b85eff9dd488c4fef325f65e6b1c")
     );
 }
@@ -69,7 +69,7 @@ fn encryption_rejects_wrong_password_tampering_and_nonce() {
 #[test]
 fn authenticated_wrong_length_is_an_error() {
     use chacha20poly1305::{aead::Aead, ChaCha20Poly1305, KeyInit, Nonce};
-    let cipher = ChaCha20Poly1305::new(&derive_encryption_key(&PASSWORD).into());
+    let cipher = ChaCha20Poly1305::new(&derive_encryption_key(&PASSWORD, &[0; 12]).into());
     let ciphertext = cipher
         .encrypt(&Nonce::from([0; 12]), &[1u8; 31][..])
         .unwrap();
@@ -112,6 +112,33 @@ fn descriptor_export_is_watch_only_and_requires_unlock() {
         Err("Wallet locked")
     );
 }
+#[test]
+fn persisted_wallet_reopens_locked_and_recovers_the_same_account() {
+    let mut wallet = Wallet::default();
+    assert!(wallet.encrypted_record().is_none());
+    wallet.generate(&mut [42; 32], &PASSWORD, [7; 12]).unwrap();
+    let before = wallet.account_descriptor(&mut [1; 32]).unwrap();
+    let record = wallet.encrypted_record().unwrap();
+    drop(wallet);
+
+    let mut reopened = Wallet::from_encrypted_record(&record).unwrap();
+    assert!(reopened.is_initialized());
+    assert_eq!(
+        reopened.account_descriptor(&mut [2; 32]),
+        Err("Wallet locked")
+    );
+    assert!(reopened.unlock(&WRONG).is_err());
+    reopened.unlock(&PASSWORD).unwrap();
+    assert_eq!(reopened.account_descriptor(&mut [3; 32]).unwrap(), before);
+
+    let mut corrupt = record;
+    corrupt[20] ^= 1;
+    assert!(matches!(
+        Wallet::from_encrypted_record(&corrupt),
+        Err("Corrupt wallet record")
+    ));
+}
+
 #[test]
 fn wallet_backup_recovers_first_receive_address() {
     use bip39::{Language, Mnemonic};
@@ -250,7 +277,7 @@ fn loading_ignores_unrelated_responses() {
     assert!(matches!(app, AppModel::SeedPhrase(_)));
 }
 #[test]
-fn seed_pagination_stays_in_bounds_and_exits() {
+fn seed_backup_waits_for_a_successful_flash_save() {
     let mut app = AppModel::SeedPhrase(SeedPhraseScreen::new(["abandon"; 24]));
     let mut effects = Recorder::default();
     for step in 1..=7 {
@@ -267,6 +294,18 @@ fn seed_pagination_stays_in_bounds_and_exits() {
     }
     app.update(Message::Next, &mut effects);
     app.update(Message::Next, &mut effects);
+    assert_eq!(effects.commands, [SignerMessage::SaveWallet]);
+    assert!(matches!(app, AppModel::SeedPhrase(_)));
+    app.update(Message::Next, &mut effects);
+    assert_eq!(effects.commands.len(), 1);
+    app.update(Message::WalletSaved(false), &mut effects);
+    assert!(matches!(app, AppModel::SeedPhrase(_)));
+    app.update(Message::Next, &mut effects);
+    assert_eq!(
+        effects.commands,
+        [SignerMessage::SaveWallet, SignerMessage::SaveWallet]
+    );
+    app.update(Message::WalletSaved(true), &mut effects);
     assert!(matches!(app, AppModel::Home(_)));
     app = AppModel::SeedPhrase(SeedPhraseScreen::new(["abandon"; 24]));
     app.update(Message::Back, &mut effects);

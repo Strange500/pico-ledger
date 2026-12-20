@@ -8,6 +8,7 @@ use crate::psbt::TransactionReview;
 pub enum Message {
     Next,
     SeedPhraseGenerated([&'static str; 24]),
+    WalletSaved(bool),
     Back,
     Select,
     PasswordChecked(bool),
@@ -49,6 +50,7 @@ pub enum PhysicalButton {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignerMessage {
     GenerateSeed { password: [&'static str; 8] },
+    SaveWallet,
     CheckPassword { password: [&'static str; 8] },
     Lock,
     CancelUsb { request_id: u32 },
