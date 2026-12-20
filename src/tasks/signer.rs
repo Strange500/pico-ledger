@@ -4,9 +4,9 @@ use crate::signals::{
 use crate::wallet_storage::WalletStorage;
 use embassy_rp::peripherals::TRNG;
 use embassy_rp::trng::Trng;
-use pico_ledger_core::wallet::{PreparedPsbt, RecoveryPhrase, Wallet};
 #[cfg(feature = "test-mode")]
-use pico_ledger_core::wallet::{TEST_MODE_ENTROPY, TEST_MODE_PASSWORD};
+use pico_ledger_core::wallet::TEST_MODE_ENTROPY;
+use pico_ledger_core::wallet::{PreparedPsbt, RecoveryPhrase, Wallet, TEST_MODE_PASSWORD};
 
 enum Approval {
     Transaction(PreparedPsbt),
@@ -194,11 +194,8 @@ pub async fn signer_task(
                 USB_RESPONSE.signal(UsbResponse::Cancelled);
             }
             SignerMessage::CheckPassword { password } => {
-                #[cfg(not(feature = "test-mode"))]
-                let valid = wallet.unlock(&password).is_ok();
-                #[cfg(feature = "test-mode")]
-                let valid =
-                    password == TEST_MODE_PASSWORD && wallet.unlock(&TEST_MODE_PASSWORD).is_ok();
+                let valid = (!cfg!(feature = "test-mode") || password == TEST_MODE_PASSWORD)
+                    && wallet.unlock(&password).is_ok();
                 MESSAGE_QUEUE.send(Message::PasswordChecked(valid)).await;
             }
             SignerMessage::DeriveReceiveAddress { index } => {
