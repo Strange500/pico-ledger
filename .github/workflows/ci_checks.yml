@@ -11,7 +11,7 @@ env:
 
 jobs:
   fuzz:
-    name: PSBT Fuzz Smoke Test
+    name: Security Fuzz Smoke Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +26,10 @@ jobs:
         run: cargo +nightly fuzz run usb_header -- -max_total_time=30
       - name: Fuzz persisted wallet record decoding
         run: cargo +nightly fuzz run wallet_record -- -max_total_time=30
+      - name: Fuzz PSBT validation and signing
+        run: cargo +nightly fuzz run psbt_signing -- -max_total_time=30
+      - name: Fuzz PIN screen transitions
+        run: cargo +nightly fuzz run pin_flow -- -max_total_time=30
 
   test:
     name: Unit Tests (Host)

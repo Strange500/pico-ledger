@@ -25,8 +25,9 @@ structural checker. Install nightly and cargo-fuzz as described in
 
 The harness checks that arbitrary bytes do not crash the structural parser.
 It does not yet fuzz transaction authorization or signing, which require valid
-wallet state and a confirmation flow. CI runs a 30-second smoke campaign on
-pushes and pull requests in the `PSBT Fuzz Smoke Test` job.
+wallet state and a confirmation flow. CI runs a 30-second smoke campaign for
+each fuzz target on pushes and pull requests in the `Security Fuzz Smoke Tests`
+job.
 
 The `fuzz/usb_header` target exercises the fixed-size USB header decoder with
 arbitrary bytes, padding short inputs to a complete header. It checks that
@@ -37,6 +38,15 @@ The `fuzz/wallet_record` target exercises loading an encrypted wallet record
 from arbitrary bytes padded to the fixed record size. It checks malformed
 record headers and checksums for parser crashes. It does not attempt password
 recovery or fuzz the signing authorization flow.
+
+The `fuzz/psbt_signing` target calls the public wallet signing entry point with
+arbitrary PSBT bytes and a deterministic synthetic wallet. Its approval callback
+always approves only inside this host fuzz harness. A valid synthetic PSBT seed
+lets the fuzzer mutate inputs through transaction, BIP32 origin, and signing
+validation. The `fuzz/pin_flow` target feeds arbitrary button-event sequences
+through PIN creation and unlock screens. Mnemonic restore is not a separate
+input path in the current product. Seed phrases are displayed for backup and
+the wallet is recovered from its encrypted entropy record.
 
 ## Verify a backup
 
