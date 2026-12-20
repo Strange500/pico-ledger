@@ -1692,6 +1692,7 @@ version = "1.0.0-rc.1"
 dependencies = [
  "buoyant",
  "cortex-m-rt",
+ "critical-section",
  "cyw43",
  "cyw43-firmware",
  "cyw43-pio",
