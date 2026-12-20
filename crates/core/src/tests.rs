@@ -406,3 +406,22 @@ fn generation_clears_callers_entropy_on_success_and_rejection() {
     assert!(wallet.generate(&mut entropy, &PASSWORD, [2; 12]).is_err());
     assert_eq!(entropy, [0; 32]);
 }
+
+#[test]
+fn cancelled_usb_approval_does_not_affect_the_next_request() {
+    let mut app = AppModel::Home(crate::ui::screens::home_screen::HomeScreen::new());
+    let mut effects = Recorder::default();
+    app.update(Message::DescriptorReview { request_id: 1 }, &mut effects);
+    app.update(Message::UsbCancelled { request_id: 1 }, &mut effects);
+    assert_eq!(app.inactivity_timeout().unwrap().as_secs(), 60);
+    app.update(Message::Select, &mut effects);
+    assert!(effects.commands.is_empty());
+
+    app.update(Message::DescriptorReview { request_id: 2 }, &mut effects);
+    app.update(Message::UsbCancelled { request_id: 1 }, &mut effects);
+    app.update(Message::Select, &mut effects);
+    assert_eq!(
+        effects.commands,
+        [SignerMessage::ApproveDescriptor { request_id: 2 }]
+    );
+}

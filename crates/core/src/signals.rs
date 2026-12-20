@@ -13,25 +13,28 @@ pub enum Message {
     PasswordChecked(bool),
     Lock,
     PsbtReview {
-        request_id: u16,
+        request_id: u32,
         review: TransactionReview,
     },
     PsbtFailed {
-        request_id: u16,
+        request_id: u32,
         error: &'static str,
     },
     PsbtSigned {
-        request_id: u16,
+        request_id: u32,
+    },
+    UsbCancelled {
+        request_id: u32,
     },
     PhysicalButton {
         button: PhysicalButton,
         frame: u32,
     },
     DescriptorReview {
-        request_id: u16,
+        request_id: u32,
     },
     DescriptorFinished {
-        request_id: u16,
+        request_id: u32,
         status: &'static str,
     },
 }
@@ -48,12 +51,13 @@ pub enum SignerMessage {
     GenerateSeed { password: [&'static str; 8] },
     CheckPassword { password: [&'static str; 8] },
     Lock,
-    ReviewPsbt { request_id: u16, bytes: Vec<u8> },
-    ApprovePsbt { request_id: u16 },
-    RejectPsbt { request_id: u16 },
-    ExportDescriptor { request_id: u16 },
-    ApproveDescriptor { request_id: u16 },
-    RejectDescriptor { request_id: u16 },
+    CancelUsb { request_id: u32 },
+    ReviewPsbt { request_id: u32, bytes: Vec<u8> },
+    ApprovePsbt { request_id: u32 },
+    RejectPsbt { request_id: u32 },
+    ExportDescriptor { request_id: u32 },
+    ApproveDescriptor { request_id: u32 },
+    RejectDescriptor { request_id: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

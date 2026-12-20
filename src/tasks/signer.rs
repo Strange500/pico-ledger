@@ -1,5 +1,5 @@
 use crate::signals::{
-    Message, SignerMessage, UsbResponse, MESSAGE_QUEUE, SIGNER_CHANNEL, USB_RESPONSE_CHANNEL,
+    Message, SignerMessage, UsbResponse, MESSAGE_QUEUE, SIGNER_CHANNEL, USB_RESPONSE,
 };
 use embassy_rp::peripherals::TRNG;
 use embassy_rp::trng::Trng;
@@ -13,14 +13,12 @@ enum Approval {
 }
 
 struct PendingRequest {
-    id: u16,
+    id: u32,
     approval: Approval,
 }
 
-async fn respond(request_id: u16, result: Result<alloc::vec::Vec<u8>, &'static str>) {
-    USB_RESPONSE_CHANNEL
-        .send(UsbResponse { request_id, result })
-        .await;
+fn respond(request_id: u32, result: Result<alloc::vec::Vec<u8>, &'static str>) {
+    USB_RESPONSE.signal(UsbResponse::Completed { request_id, result });
 }
 
 async fn complete_request(
@@ -64,7 +62,7 @@ async fn complete_request(
         (Approval::Transaction(_), _) => Err("Transaction rejected on device"),
         (Approval::Descriptor(_), _) => Err("Descriptor export rejected on device"),
     };
-    respond(request_id, result).await;
+    respond(request_id, result);
 }
 
 #[embassy_executor::task]
@@ -100,8 +98,20 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
             SignerMessage::Lock => {
                 wallet.lock();
                 if let Some(request) = pending.take() {
-                    respond(request.id, Err("Device locked")).await;
+                    respond(request.id, Err("Device locked"));
                 }
+            }
+            SignerMessage::CancelUsb { request_id } => {
+                if pending
+                    .as_ref()
+                    .is_some_and(|request| request.id == request_id)
+                {
+                    pending = None;
+                }
+                MESSAGE_QUEUE
+                    .send(Message::UsbCancelled { request_id })
+                    .await;
+                USB_RESPONSE.signal(UsbResponse::Cancelled);
             }
             SignerMessage::CheckPassword { password } => {
                 #[cfg(not(feature = "test-mode"))]
@@ -113,7 +123,7 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
             }
             SignerMessage::ReviewPsbt { request_id, bytes } => {
                 if pending.is_some() {
-                    respond(request_id, Err("Another request is pending")).await;
+                    respond(request_id, Err("Another request is pending"));
                     continue;
                 }
                 let mut randomness = [0; 32];
@@ -129,12 +139,12 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
                             .send(Message::PsbtReview { request_id, review })
                             .await;
                     }
-                    Err(error) => respond(request_id, Err(error)).await,
+                    Err(error) => respond(request_id, Err(error)),
                 }
             }
             SignerMessage::ExportDescriptor { request_id } => {
                 if pending.is_some() {
-                    respond(request_id, Err("Another request is pending")).await;
+                    respond(request_id, Err("Another request is pending"));
                     continue;
                 }
                 let mut randomness = [0; 32];
@@ -149,7 +159,7 @@ pub async fn signer_task(mut trng: Trng<'static, TRNG>) -> ! {
                             .send(Message::DescriptorReview { request_id })
                             .await;
                     }
-                    Err(error) => respond(request_id, Err(error)).await,
+                    Err(error) => respond(request_id, Err(error)),
                 }
             }
             command => complete_request(&mut pending, command, &wallet, &mut trng).await,

@@ -47,6 +47,18 @@ fn send(
     let mut port = serialport::new(port_name, 115_200)
         .timeout(Duration::from_secs(300))
         .open()?;
+    port.write_data_terminal_ready(true)?;
+    let result = exchange(&mut *port, kind, payload, payload_len);
+    let _ = port.write_data_terminal_ready(false);
+    result
+}
+
+fn exchange(
+    port: &mut dyn serialport::SerialPort,
+    kind: Kind,
+    payload: &[u8],
+    payload_len: u32,
+) -> Result<(Header, Vec<u8>), Box<dyn std::error::Error>> {
     port.write_all(
         &Header {
             kind,
@@ -58,7 +70,7 @@ fn send(
     port.flush()?;
 
     if kind == Kind::SignPsbt {
-        let (ready, ready_payload) = read_response(&mut *port)?;
+        let (ready, ready_payload) = read_response(port)?;
         if ready.kind == Kind::Error {
             return Err(String::from_utf8_lossy(&ready_payload).into_owned().into());
         }
@@ -70,7 +82,7 @@ fn send(
         port.flush()?;
     }
 
-    read_response(&mut *port)
+    read_response(port)
 }
 
 fn read_response(
