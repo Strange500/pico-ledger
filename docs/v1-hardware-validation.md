@@ -53,6 +53,8 @@ sheet, screenshots and public logs.
    rejects a wrong code and unlocks with the original code. Recheck receive
    index 0 and a fresh descriptor export. Repeat for at least three boots.
 4. On a spare board with an empty standard slot, choose Restore from Welcome.
+   If you only have a board with a saved wallet, keep this case pending and
+   continue with the other checks.
    Use left/right to pick each letter or editing action and both buttons to
    accept the choice. Confirm each completed word, then enter the original
    eight-digit code twice on the device. Before completing the correct
