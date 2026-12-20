@@ -25,7 +25,8 @@ structural checker. Install nightly and cargo-fuzz as described in
 
 The harness checks that arbitrary bytes do not crash the structural parser.
 It does not yet fuzz transaction authorization or signing, which require valid
-wallet state and a confirmation flow.
+wallet state and a confirmation flow. CI runs a 30-second smoke campaign on
+pushes and pull requests in the `PSBT Fuzz Smoke Test` job.
 
 ## Verify a backup
 
