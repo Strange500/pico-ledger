@@ -339,11 +339,30 @@ mod tests {
             fixture.recipient_address,
             "tb1qwnf2mr9y246q5ttkjyy5y302era3frexsn7s26"
         );
+        let mut randomness = [9; 32];
+        for index in [0, 1, 17, u32::MAX >> 1] {
+            assert_eq!(
+                wallet.receive_address(&mut randomness, index).unwrap(),
+                address(&fixture.descriptor, 0, index).unwrap()
+            );
+            assert_eq!(randomness, [0; 32]);
+            randomness = [9; 32];
+        }
+        assert_eq!(
+            wallet.receive_address(&mut randomness, 1 << 31),
+            Err("Invalid receive index")
+        );
+        assert_eq!(randomness, [0; 32]);
         let review = wallet.review_psbt(&mut [2; 32], &fixture.psbt).unwrap();
         assert_eq!(review.total_input_sat, 100_000);
         assert_eq!(review.fee_sat, 1_000);
         assert!(wallet
             .sign_psbt(&mut [3; 32], &fixture.psbt, |_| true)
             .is_ok());
+        wallet.lock();
+        assert_eq!(
+            wallet.receive_address(&mut [9; 32], 0),
+            Err("Wallet locked")
+        );
     }
 }

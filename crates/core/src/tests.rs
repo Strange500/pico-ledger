@@ -316,13 +316,21 @@ fn lock_and_password_responses_drive_navigation() {
     let mut app = AppModel::Home(crate::ui::screens::home_screen::HomeScreen::new());
     let mut effects = Recorder::default();
     app.update(Message::Next, &mut effects);
-    assert!(
-        effects.commands.is_empty(),
-        "Home must never request blind signing"
+    assert_eq!(
+        effects.commands.pop(),
+        Some(SignerMessage::DeriveReceiveAddress { index: 0 })
     );
     app.update(Message::Lock, &mut effects);
     assert!(matches!(app, AppModel::Lock(_)));
     assert_eq!(effects.commands.pop(), Some(SignerMessage::Lock));
+    app.update(
+        Message::ReceiveAddress {
+            index: 0,
+            result: Ok("tb1qexample".into()),
+        },
+        &mut effects,
+    );
+    assert!(matches!(app, AppModel::Lock(_)));
     for _ in 0..8 {
         app.update(Message::Select, &mut effects);
     }

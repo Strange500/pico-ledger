@@ -36,12 +36,22 @@ cargo run -p pico-ledger-cli --target x86_64-unknown-linux-gnu -- \
 The OLED asks for privacy approval before releasing the descriptor. Press both buttons
 to allow the export or the left button to reject it.
 
-Derive the first receive address and fund it on Bitcoin testnet:
+Derive the first receive address from the exported descriptor:
 
 ```bash
 cargo run -p pico-ledger-cli --target x86_64-unknown-linux-gnu -- \
   address wallet.desc 0 0
 ```
+
+While the Pico is unlocked at its home screen, press **right** to open
+**Receive**. The device starts at index `0` on the external receive chain.
+Use **left/right** to move between indices and press **both** to return home.
+Compare the displayed index and every character of the address with your
+coordinator before sending testnet funds. For another index, replace the last
+argument of the `address` command with the index shown on the Pico. The device
+derives each address from the unlocked wallet without using an address from the
+host. Your coordinator tracks which indices have already been used.
+Return home before starting a USB signing or descriptor request.
 
 Save the complete raw funding transaction as hexadecimal text in `previous-tx.hex`. Build the
 unsigned PSBT with the funding output number, external address index, recipient, amount,

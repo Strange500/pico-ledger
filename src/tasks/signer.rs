@@ -154,6 +154,18 @@ pub async fn signer_task(
                     password == TEST_MODE_PASSWORD && wallet.unlock(&TEST_MODE_PASSWORD).is_ok();
                 MESSAGE_QUEUE.send(Message::PasswordChecked(valid)).await;
             }
+            SignerMessage::DeriveReceiveAddress { index } => {
+                let result = if saved {
+                    let mut randomness = [0; 32];
+                    trng.fill_bytes(&mut randomness).await;
+                    wallet.receive_address(&mut randomness, index)
+                } else {
+                    Err("Save wallet first")
+                };
+                MESSAGE_QUEUE
+                    .send(Message::ReceiveAddress { index, result })
+                    .await;
+            }
             SignerMessage::ReviewPsbt { request_id, bytes } => {
                 if !saved {
                     respond(request_id, Err("Finish wallet backup first"));

@@ -54,6 +54,15 @@ test discards the original wallet and re-derives the first receive address from
 synthetic recovery words and the correct code. It also checks that a different
 code derives a different address. A separate test loads the saved record locked, rejects a wrong code, checks the same account after unlock, and rejects corruption. The [power-cycle test](../docs/development.md#storage-and-power-cycle-check) remains open on a physical Pico.
 
+## Verify receive addresses on a Pico
+
+Export the watch-only descriptor and compare `address wallet.desc 0 0` with
+Receive index 0 on the unlocked Pico. Advance to index 1 and compare again
+with `address wallet.desc 0 1`. Check the first and last characters and the
+whole address between them. Press both buttons to return home. The host suite
+compares device and CLI derivation, including the valid index boundary, and
+verifies that the locked wallet refuses derivation.
+
 ## Verify USB signing on a Pico
 
 Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.

@@ -1,4 +1,4 @@
-use alloc::vec::Vec;
+use alloc::{string::String, vec::Vec};
 
 use crate::psbt::TransactionReview;
 
@@ -38,6 +38,10 @@ pub enum Message {
         request_id: u32,
         status: &'static str,
     },
+    ReceiveAddress {
+        index: u32,
+        result: Result<String, &'static str>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +64,7 @@ pub enum SignerMessage {
     ExportDescriptor { request_id: u32 },
     ApproveDescriptor { request_id: u32 },
     RejectDescriptor { request_id: u32 },
+    DeriveReceiveAddress { index: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
