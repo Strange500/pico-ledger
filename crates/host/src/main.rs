@@ -16,6 +16,7 @@ const REQUEST_ID: u16 = 1;
 
 fn usage(program: &str) {
     eprintln!("Usage:");
+    eprintln!("  {program} --version");
     eprintln!("  {program} --port <serial-port> ping");
     eprintln!("  {program} --port <serial-port> export-descriptor <wallet.desc>");
     eprintln!("  {program} --port <serial-port> sign <input.psbt> [output.psbt]");
@@ -105,6 +106,11 @@ fn read_response(
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
+    if args.len() == 2 && args[1] == "--version" {
+        println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
     if args.get(1).is_some_and(|command| command == "test-fixture") {
         if args.len() != 3 {
             usage(&args[0]);

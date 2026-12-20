@@ -16,5 +16,24 @@ fn wallet() -> &'static Wallet {
 }
 
 fuzz_target!(|bytes: &[u8]| {
-    let _ = wallet().sign_psbt(&mut [1; 32], bytes, |_| true);
+    let wallet = wallet();
+    let review = wallet.review_psbt(&mut [1; 32], bytes);
+    let mut approval_requested = false;
+    let result = wallet.sign_psbt(&mut [2; 32], bytes, |candidate| {
+        approval_requested = true;
+        assert_eq!(review.as_ref(), Ok(candidate));
+        false
+    });
+    assert!(result.is_err());
+    assert_eq!(approval_requested, review.is_ok());
+
+    if let Ok(review) = review {
+        let signed = wallet
+            .sign_psbt(&mut [3; 32], bytes, |candidate| {
+                assert_eq!(&review, candidate);
+                true
+            })
+            .expect("an accepted, approved fixture must sign");
+        assert_eq!(wallet.review_psbt(&mut [4; 32], &signed), Ok(review));
+    }
 });

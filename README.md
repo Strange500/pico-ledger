@@ -31,6 +31,7 @@ A computer prepares the transaction. Pico Ledger shows the destination, amount, 
 - [How the firmware and host communicate over USB](docs/usb-protocol.md)
 - [Transaction signing rules](docs/psbt.md)
 - [Roadmap to v1](docs/v1-roadmap.md)
+- [Security policy and reporting](SECURITY.md)
 
 ### Deterministic hardware test mode
 

@@ -23,27 +23,26 @@ structural checker. Install nightly and cargo-fuzz as described in
 `cargo +nightly fuzz run psbt_structure`. For a short smoke campaign, use
 `cargo +nightly fuzz run psbt_structure -- -max_total_time=30`.
 
-The harness checks that arbitrary bytes do not crash the structural parser.
-It does not yet fuzz transaction authorization or signing, which require valid
-wallet state and a confirmation flow. CI runs a 30-second smoke campaign for
+The structure harness checks that arbitrary bytes do not crash the structural
+parser. CI runs a 30-second smoke campaign for
 each fuzz target on pushes and pull requests in the `Security Fuzz Smoke Tests`
 job.
 
 The `fuzz/usb_header` target exercises the fixed-size USB header decoder with
 arbitrary bytes, padding short inputs to a complete header. It checks that
-untrusted header data cannot crash the decoder. CI runs a 30-second smoke
+accepted headers re-encode to the same bytes. CI runs a 30-second smoke
 campaign for this target as part of the fuzz job as well.
 
-The `fuzz/wallet_record` target exercises loading an encrypted wallet record
-from arbitrary bytes padded to the fixed record size. It checks malformed
-record headers and checksums for parser crashes. It does not attempt password
-recovery or fuzz the signing authorization flow.
+The `fuzz/wallet_record` target exercises loading a fixed-size encrypted
+record with a fuzzed prefix and a synthetic record as the baseline. Accepted
+records must reopen locked and serialize byte for byte.
 
 The `fuzz/psbt_signing` target calls the public wallet signing entry point with
-arbitrary PSBT bytes and a deterministic synthetic wallet. Its approval callback
-always approves only inside this host fuzz harness. A valid synthetic PSBT seed
-lets the fuzzer mutate inputs through transaction, BIP32 origin, and signing
-validation. The `fuzz/pin_flow` target feeds arbitrary button-event sequences
+arbitrary PSBT bytes and a deterministic synthetic wallet. The host harness
+checks that invalid inputs never reach the approval callback, refusal produces
+no signed output, and approved output preserves the review. The hardware
+runbook verifies physical approval. A valid synthetic PSBT seed exercises the
+accepted path. The `fuzz/pin_flow` target feeds arbitrary button-event sequences
 through PIN creation and unlock screens. Mnemonic restore is not a separate
 input path in the current product. Seed phrases are displayed for backup and
 the wallet is recovered from its encrypted entropy record.
