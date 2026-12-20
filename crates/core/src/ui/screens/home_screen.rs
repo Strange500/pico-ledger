@@ -16,13 +16,13 @@ use crate::{
 enum Phase {
     Idle(&'static str),
     Reviewing {
-        request_id: u16,
+        request_id: u32,
         review: TransactionReview,
         page: usize,
     },
-    Signing(u16),
-    DescriptorConfirmation(u16),
-    Exporting(u16),
+    Signing(u32),
+    DescriptorConfirmation(u32),
+    Exporting(u32),
 }
 
 pub struct HomeScreen {
@@ -196,6 +196,15 @@ impl HomeScreen {
                 {
                     self.phase = Phase::Signing(*request_id);
                 }
+            }
+            (
+                Phase::Reviewing { request_id: id, .. }
+                | Phase::Signing(id)
+                | Phase::DescriptorConfirmation(id)
+                | Phase::Exporting(id),
+                Message::UsbCancelled { request_id },
+            ) if *id == request_id => {
+                self.phase = Phase::Idle("USB request ended");
             }
             (Phase::Signing(id), Message::PsbtSigned { request_id }) if *id == request_id => {
                 self.phase = Phase::Idle("Signed PSBT sent");

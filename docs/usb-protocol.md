@@ -86,6 +86,17 @@ locks after one minute. Locking cancels any pending request. Rejections and
 validation failures are returned as explicit USB errors. The host waits up to five
 minutes, and the device processes one request at a time.
 
+## Retrying a request
+
+Close and reopen the protocol port to retry an interrupted transfer. The CLI
+does this on each invocation. Clients must assert CDC DTR while the port is open
+and drop it when closing. A partial header, PSBT payload, or device reply has a
+five-second transfer deadline. Closing the port or ending the session clears an
+outstanding approval. A retry requires a fresh on-device review.
+
+The CLI refuses to replace existing descriptor and PSBT output files, including
+the default `signed.psbt`. Choose a fresh output path when retrying.
+
 ## Framing
 
 Every request and response starts with a 12-byte little-endian header.
