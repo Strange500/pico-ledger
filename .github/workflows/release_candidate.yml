@@ -60,6 +60,7 @@ jobs:
           cargo "+$HOST_TOOLCHAIN" build --locked --release -p pico-ledger-cli --target "$HOST_TARGET"
           cli="$RUNNER_TEMP/pico-ledger-release/pico-ledger-cli-linux-x86_64"
           install -m 755 "target/$HOST_TARGET/release/pico-ledger-cli" "$cli"
+          "$cli" --version
           "$cli" test-fixture "$RUNNER_TEMP/pico-ledger-smoke-fixture"
           test -s "$RUNNER_TEMP/pico-ledger-smoke-fixture/unsigned.psbt"
 
