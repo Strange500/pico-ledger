@@ -71,9 +71,16 @@ the destination and fee on the OLED on every retry.
 
 ## Network and recovery compatibility
 
-The firmware's existing network is Testnet. The old blind signer incorrectly used the
-mainnet coin type `0'` in its BIP84 path. This implementation deliberately requires
-**coin type `1'`**, testnet account zero, and displays `tb1q…` addresses. There is no
+The default display mode is Testnet, using `tb1q…` addresses for testnet and signet.
+For regtest, on the unlocked idle screen press left, press right to select Regtest,
+then press both buttons to confirm. Receive and transaction review addresses use
+`bcrt1q…` in this mode. Locking or rebooting resets the display to Testnet.
+The host cannot change the mode. It is a display choice, not authentication of the
+chain, so verify the coordinator's network independently. The same test-network keys
+and BIP84 path are used in both modes.
+
+The old blind signer incorrectly used the mainnet coin type `0'` in its BIP84 path.
+This implementation requires **coin type `1'`**, testnet account zero. There is no
 legacy-path fallback or automatic migration: old coin-0 derived funds/PSBTs are rejected.
 Restore any such wallet in a separately audited recovery tool with its original path;
 never change a coordinator's origin metadata to make a PSBT pass validation.

@@ -88,6 +88,32 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, Capture<'_>)) {
     app.update(Message::Next, &mut effects);
     check("set-code", &app, Capture::Still);
 
+    let mut regtest = AppModel::Home(HomeScreen::new());
+    regtest.update(Message::Back, &mut effects);
+    regtest.update(Message::Next, &mut effects);
+    check("network-regtest", &regtest, Capture::Still);
+    regtest.update(Message::Select, &mut effects);
+    regtest.update(Message::Next, &mut effects);
+    regtest.update(
+        Message::ReceiveAddress {
+            index: 0,
+            result: Ok(CHANGE.into()),
+        },
+        &mut effects,
+    );
+    check("regtest-receive", &regtest, Capture::Still);
+    regtest.update(Message::Select, &mut effects);
+    regtest.update(
+        Message::PsbtReview {
+            request_id: 3,
+            review: fixture(),
+        },
+        &mut effects,
+    );
+    check("regtest-recipient", &regtest, Capture::Still);
+    regtest.update(Message::Next, &mut effects);
+    check("regtest-recipient-address", &regtest, Capture::Still);
+
     if cfg!(feature = "test-mode") {
         let mut app = AppModel::Home(HomeScreen::new());
         app.update(

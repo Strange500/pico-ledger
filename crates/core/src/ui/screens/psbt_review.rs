@@ -1,21 +1,26 @@
-use alloc::{format, string::String};
-use bitcoin::Sequence;
+use alloc::{
+    format,
+    string::{String, ToString},
+};
+use bitcoin::{Address, Network, Sequence};
 
 use crate::{
     psbt::{TransactionReview, MAX_OUTPUTS},
     ui::screen::{Line, Screen},
 };
 
-// The current signer policy only accepts testnet P2WPKH outputs. Display all
-// 42 characters in three rows of two seven-character groups.
+// Testnet addresses use three grouped rows. Regtest addresses are two
+// characters longer and use four rows so every character fits on the OLED.
 const GROUP_CHARS: usize = 7;
 const ROW_CHARS: usize = GROUP_CHARS * 2;
-const ADDRESS_CHARS: usize = ROW_CHARS * 3;
+const TESTNET_ADDRESS_CHARS: usize = ROW_CHARS * 3;
+const REGTEST_ADDRESS_CHARS: usize = 44;
 const NEXT: &str = "L:Back          R:Next";
 const CANCEL: &str = "L:Cancel        R:Next";
 
 pub(super) struct PsbtReview {
     review: TransactionReview,
+    network: Network,
     page: usize,
     status: TimingAndReplacement,
 }
@@ -70,20 +75,35 @@ impl TimingAndReplacement {
 }
 
 impl PsbtReview {
-    pub(super) fn new(review: TransactionReview) -> Option<Self> {
-        // If the signer policy changes, refuse to approve an output whose
-        // address cannot be shown completely with this layout.
-        if !(1..=MAX_OUTPUTS).contains(&review.outputs.len())
-            || review
-                .outputs
-                .iter()
-                .any(|output| !displayable_address(&output.address))
+    pub(super) fn new(mut review: TransactionReview, network: Network) -> Option<Self> {
+        if !matches!(network, Network::Testnet | Network::Regtest)
+            || !(1..=MAX_OUTPUTS).contains(&review.outputs.len())
         {
             return None;
+        }
+        for output in &mut review.outputs {
+            // PSBT validation produces testnet P2WPKH addresses. Only change
+            // their presentation after validating the source address.
+            let address = output
+                .address
+                .parse::<Address<_>>()
+                .ok()?
+                .require_network(Network::Testnet)
+                .ok()?;
+            if !address.script_pubkey().is_p2wpkh() {
+                return None;
+            }
+            output.address = Address::from_script(&address.script_pubkey(), network)
+                .ok()?
+                .to_string();
+            if !displayable_address(&output.address, network) {
+                return None;
+            }
         }
         let status = TimingAndReplacement::new(&review);
         Some(Self {
             review,
+            network,
             page: 0,
             status,
         })
@@ -135,19 +155,34 @@ impl PsbtReview {
         if self.page.is_multiple_of(2) {
             let controls = if self.page == 0 { CANCEL } else { NEXT };
             amount_screen(
-                format!("{kind} {number}/{count} Amount"),
+                if self.network == Network::Regtest {
+                    format!(
+                        "Regtest {} {number}/{count}",
+                        if output.is_change { "Chg" } else { "To" }
+                    )
+                } else {
+                    format!("{kind} {number}/{count} Amount")
+                },
                 output.amount_sat,
                 controls,
             )
         } else {
-            Screen::new(
-                format!("{kind} {number}/{count} Addr"),
-                address_rows(&output.address).map(Line::wide),
-                NEXT,
-            )
-            .full_title()
-            .left_aligned()
-            .paged()
+            let title = if self.network == Network::Regtest {
+                format!(
+                    "Regtest {} {number}/{count}",
+                    if output.is_change { "Chg" } else { "To" }
+                )
+            } else {
+                format!("{kind} {number}/{count} Addr")
+            };
+            let rows = address_rows(&output.address, self.network);
+            let screen = if self.network == Network::Regtest {
+                Screen::new(title, rows.map(Line::wide), NEXT)
+            } else {
+                let [a, b, c, _] = rows;
+                Screen::new(title, [a, b, c].map(Line::wide), NEXT)
+            };
+            screen.full_title().left_aligned().paged()
         }
     }
 
@@ -163,20 +198,24 @@ impl PsbtReview {
             .sum();
         let pay = grouped_sats(sent);
         let fee = grouped_sats(self.review.fee_sat);
-        const TITLE: &str = "Confirm - Testnet";
+        let title = if self.network == Network::Regtest {
+            "Confirm - Regtest"
+        } else {
+            "Confirm - Testnet"
+        };
         const HOLD: &str = "L:Back Hold both to sign";
         let pay_inline = format!("Pay {pay} sat");
         let fee_inline = format!("Fee {fee} sat");
         let screen = if pay_inline.len().max(fee_inline.len()) <= 20 {
             Screen::new(
-                TITLE,
+                title,
                 [Line::wide(pay_inline), Line::wide(fee_inline)],
                 HOLD,
             )
         } else {
             // Four rows leave room for every digit even at the money limit.
             Screen::new(
-                TITLE,
+                title,
                 [
                     Line::text("Payment (sat)"),
                     Line::text(pay),
@@ -200,24 +239,36 @@ pub(super) fn unavailable_screen() -> Screen {
     .left_aligned()
 }
 
-fn displayable_address(address: &str) -> bool {
-    address.len() == ADDRESS_CHARS
-        && address.starts_with("tb1q")
+fn displayable_address(address: &str, network: Network) -> bool {
+    let (length, prefix) = match network {
+        Network::Testnet => (TESTNET_ADDRESS_CHARS, "tb1q"),
+        Network::Regtest => (REGTEST_ADDRESS_CHARS, "bcrt1q"),
+        _ => return false,
+    };
+    address.len() == length
+        && address.starts_with(prefix)
         && address
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
 }
 
-fn address_rows(address: &str) -> [String; 3] {
-    core::array::from_fn(|row| {
-        let start = row * ROW_CHARS;
-        let middle = start + GROUP_CHARS;
-        format!(
-            "{} {}",
-            &address[start..middle],
-            &address[middle..start + ROW_CHARS]
-        )
-    })
+fn address_rows(address: &str, network: Network) -> [String; 4] {
+    if network == Network::Regtest {
+        core::array::from_fn(|row| String::from(&address[row * 11..(row + 1) * 11]))
+    } else {
+        core::array::from_fn(|row| {
+            if row == 3 {
+                return String::new();
+            }
+            let start = row * ROW_CHARS;
+            let middle = start + GROUP_CHARS;
+            format!(
+                "{} {}",
+                &address[start..middle],
+                &address[middle..start + ROW_CHARS]
+            )
+        })
+    }
 }
 
 fn grouped_sats(sats: u64) -> String {
@@ -254,4 +305,72 @@ fn amount_screen(title: String, sats: u64, controls: &'static str) -> Screen {
         )
     };
     screen.full_title().left_aligned().paged()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::psbt::ReviewedOutput;
+    use alloc::vec;
+    use bitcoin::{hashes::Hash, Txid};
+
+    fn review(address: String) -> TransactionReview {
+        TransactionReview {
+            txid: Txid::all_zeros(),
+            version: 2,
+            lock_time: 0,
+            input_count: 1,
+            sequences: vec![u32::MAX],
+            total_input_sat: 1100,
+            total_output_sat: 1000,
+            fee_sat: 100,
+            outputs: vec![ReviewedOutput {
+                address,
+                amount_sat: 1000,
+                is_change: false,
+            }],
+        }
+    }
+
+    #[test]
+    fn regtest_output_is_complete_and_labelled() {
+        let script =
+            bitcoin::ScriptBuf::new_p2wpkh(&bitcoin::WPubkeyHash::from_byte_array([7; 20]));
+        let testnet = Address::from_script(&script, Network::Testnet)
+            .unwrap()
+            .to_string();
+        let expected = Address::from_script(&script, Network::Regtest)
+            .unwrap()
+            .to_string();
+        let mut review = PsbtReview::new(review(testnet), Network::Regtest).unwrap();
+        assert!(review.screen().title.contains("Regtest"));
+        review.next();
+        let screen = review.screen();
+        assert!(screen.title.contains("Regtest"));
+        let displayed: String = screen
+            .lines
+            .iter()
+            .flatten()
+            .map(|line| line.text.as_ref())
+            .collect();
+        assert_eq!(displayed, expected);
+        assert_eq!(displayed.len(), 44);
+        review.next();
+        review.next();
+        assert!(review.screen().title.contains("Regtest"));
+    }
+
+    #[test]
+    fn rejects_other_network_and_non_p2wpkh_addresses() {
+        let script =
+            bitcoin::ScriptBuf::new_p2wpkh(&bitcoin::WPubkeyHash::from_byte_array([7; 20]));
+        let mainnet = Address::from_script(&script, Network::Bitcoin)
+            .unwrap()
+            .to_string();
+        assert!(PsbtReview::new(review(mainnet), Network::Regtest).is_none());
+        let testnet = Address::from_script(&script, Network::Testnet)
+            .unwrap()
+            .to_string();
+        assert!(PsbtReview::new(review(testnet), Network::Bitcoin).is_none());
+    }
 }
