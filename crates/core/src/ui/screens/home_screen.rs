@@ -23,6 +23,7 @@ enum Phase {
         page: usize,
     },
     Signing(u32),
+    Signed,
     DescriptorConfirmation(u32),
     Exporting(u32),
 }
@@ -128,6 +129,10 @@ impl HomeScreen {
 
     pub fn screen(&self) -> Screen {
         let rows = match &self.phase {
+            Phase::Signed => {
+                return Screen::new("Signed", [Line::text("Transaction signed")], "R: Done")
+                    .success();
+            }
             Phase::Reviewing { review, page, .. } => review_rows(review, *page),
             Phase::ReceivePending(_) => [
                 "Receive".into(),
@@ -174,6 +179,9 @@ impl HomeScreen {
     pub fn update(&mut self, message: Message, effects: &mut impl Effects) -> Option<AppModel> {
         match (&mut self.phase, message) {
             (Phase::Idle(_), Message::Next) => self.show_receive_address(0, effects),
+            (Phase::Signed, Message::Next) => {
+                self.phase = Phase::Idle("Waiting for USB");
+            }
             (Phase::ReceivePending(current), Message::ReceiveAddress { index, result })
                 if *current == index =>
             {
@@ -205,7 +213,7 @@ impl HomeScreen {
             ) => {
                 let _ = effects.send(SignerMessage::RejectDescriptor { request_id });
             }
-            (Phase::Idle(_), Message::PsbtReview { request_id, review }) => {
+            (Phase::Idle(_) | Phase::Signed, Message::PsbtReview { request_id, review }) => {
                 self.phase = Phase::Reviewing {
                     request_id,
                     review,
@@ -260,7 +268,7 @@ impl HomeScreen {
                 self.phase = Phase::Idle("USB request ended");
             }
             (Phase::Signing(id), Message::PsbtSigned { request_id }) if *id == request_id => {
-                self.phase = Phase::Idle("Signed PSBT sent");
+                self.phase = Phase::Signed;
             }
             (Phase::Signing(id), Message::PsbtFailed { request_id, error })
                 if *id == request_id =>
@@ -270,7 +278,7 @@ impl HomeScreen {
             (Phase::Idle(_), Message::PsbtFailed { error, .. }) => {
                 self.phase = Phase::Idle(error);
             }
-            (Phase::Idle(_), Message::DescriptorReview { request_id }) => {
+            (Phase::Idle(_) | Phase::Signed, Message::DescriptorReview { request_id }) => {
                 self.phase = Phase::DescriptorConfirmation(request_id);
             }
             (Phase::DescriptorConfirmation(id), Message::Select) => {

@@ -6,6 +6,7 @@ pub struct Screen {
     pub lines: [Option<Line>; 4],
     pub controls: Cow<'static, str>,
     pub left_aligned: bool,
+    pub success_mark: bool,
 }
 
 pub struct Line {
@@ -42,11 +43,17 @@ impl Screen {
             lines: core::array::from_fn(|_| lines.next()),
             controls: controls.into(),
             left_aligned: false,
+            success_mark: false,
         }
     }
 
     pub fn left_aligned(mut self) -> Self {
         self.left_aligned = true;
+        self
+    }
+
+    pub fn success(mut self) -> Self {
+        self.success_mark = true;
         self
     }
 }

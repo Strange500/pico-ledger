@@ -182,7 +182,7 @@ completes does not leave an unlocked or partially saved wallet accessible.
      --port /dev/ttyACM1 sign test-flow/unsigned.psbt test-flow/signed.psbt
    ```
 
-5. Review the 90,000 sat payment, 9,000 sat change, and 1,000 sat fee. Press **both buttons** on the final screen. The CLI should write `test-flow/signed.psbt` with a partial signature.
+5. Review the 90,000 sat payment, 9,000 sat change, and 1,000 sat fee. Press **both buttons** on the final screen. The CLI should write `test-flow/signed.psbt` with a partial signature. After the USB reply, a checkmark draws in two strokes on the **Signed** screen. Press **right** to return home.
 
 When finished, flash a standard build before continuing with a non-deterministic testnet wallet. The standard build uses its own wallet sector.
 

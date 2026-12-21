@@ -11,7 +11,11 @@ use embedded_graphics::{
     pixelcolor::{BinaryColor, Rgb565, RgbColor},
     text::{Alignment, Baseline, Text, TextStyleBuilder},
 };
-use embedded_gui::{adapter::DrawTargetColorExt, geometry::Rect, render::RenderCtx};
+use embedded_gui::{
+    adapter::DrawTargetColorExt,
+    geometry::Rect,
+    render::{RenderCtx, StrokeStyle},
+};
 
 use super::screen::Screen;
 
@@ -23,11 +27,21 @@ const BODY_HEIGHT: u32 = 40;
 const SIDE_MARGIN: i32 = 4;
 const TEXT_WIDTH: u32 = 120;
 const TITLE_LEFT: i32 = 46;
+pub const SUCCESS_DURATION_MS: u64 = 400;
 
 /// Draw a complete frame into the supplied buffer. The driver owns flushing it.
 pub fn draw<D: DrawTarget<Color = BinaryColor>>(
     target: &mut D,
     screen: &Screen,
+) -> Result<(), D::Error> {
+    draw_at(target, screen, SUCCESS_DURATION_MS)
+}
+
+/// Render a frame at the given time since the success screen opened.
+pub fn draw_at<D: DrawTarget<Color = BinaryColor>>(
+    target: &mut D,
+    screen: &Screen,
+    elapsed_ms: u64,
 ) -> Result<(), D::Error> {
     target.clear(BinaryColor::Off)?;
     let mut target = target.color_converted::<Rgb565>();
@@ -56,17 +70,27 @@ pub fn draw<D: DrawTarget<Color = BinaryColor>>(
         false,
     )?;
 
-    let rows = screen.lines.iter().flatten();
+    let (body_top, available_height) = if screen.success_mark {
+        draw_checkmark(&mut ctx, elapsed_ms)?;
+        (38, 14)
+    } else {
+        (HEADER_HEIGHT, BODY_HEIGHT)
+    };
+    let rows = screen
+        .lines
+        .iter()
+        .flatten()
+        .take((available_height / 10) as usize);
     let allow_prominent = rows
         .clone()
         .map(|line| line_height(line.prominent))
         .sum::<u32>()
-        <= BODY_HEIGHT;
+        <= available_height;
     let body_height: u32 = rows
         .clone()
         .map(|line| line_height(line.prominent && allow_prominent))
         .sum();
-    let mut top = HEADER_HEIGHT + (BODY_HEIGHT - body_height) / 2;
+    let mut top = body_top + (available_height - body_height) / 2;
     let align = if screen.left_aligned {
         Alignment::Left
     } else {
@@ -94,6 +118,37 @@ pub fn draw<D: DrawTarget<Color = BinaryColor>>(
         Alignment::Center,
         false,
     )
+}
+
+fn draw_checkmark<D: DrawTarget<Color = Rgb565>>(
+    ctx: &mut RenderCtx<'_, D>,
+    elapsed_ms: u64,
+) -> Result<(), D::Error> {
+    const FIRST_STROKE_MS: u64 = 140;
+    let start = Point::new(52, 26);
+    let corner = Point::new(60, 34);
+    let end = Point::new(75, 17);
+    let style = StrokeStyle::new(Rgb565::WHITE).with_width(2);
+    ctx.set_clip(Rect::new(0, HEADER_HEIGHT as i32, WIDTH, 26));
+
+    if elapsed_ms != 0 {
+        let tip = stroke_tip(start, corner, elapsed_ms, FIRST_STROKE_MS);
+        ctx.draw_line_styled(start.x, start.y, tip.x, tip.y, style)?;
+    }
+    if elapsed_ms > FIRST_STROKE_MS {
+        let tip = stroke_tip(
+            corner,
+            end,
+            elapsed_ms - FIRST_STROKE_MS,
+            SUCCESS_DURATION_MS - FIRST_STROKE_MS,
+        );
+        ctx.draw_line_styled(corner.x, corner.y, tip.x, tip.y, style)?;
+    }
+    Ok(())
+}
+
+fn stroke_tip(start: Point, end: Point, elapsed_ms: u64, duration_ms: u64) -> Point {
+    start + (end - start) * elapsed_ms.min(duration_ms) as i32 / duration_ms as i32
 }
 
 fn draw_label<D: DrawTarget<Color = Rgb565>>(

@@ -92,6 +92,9 @@ determining whether a lock condition has already been met. Right advances and le
 back. Left cancels on the first screen. Press both buttons on the final screen to
 approve the exact PSBT held by the signer.
 
+After the device sends the signed PSBT, the OLED shows **Transaction signed**
+and draws a checkmark. Press **right** to return home.
+
 Approval screens allow two minutes between button presses. The idle home screen
 locks after one minute. Locking cancels any pending request. Rejections and
 validation failures are returned as explicit USB errors. The host waits up to five

@@ -40,9 +40,9 @@ impl Effects for TestEffects {
     }
 }
 
-fn bitmap(app: &AppModel) -> Vec<u8> {
+fn bitmap(app: &AppModel, elapsed_ms: u64) -> Vec<u8> {
     let mut frame = Frame::new();
-    oled::draw(&mut frame, &app.screen()).unwrap();
+    oled::draw_at(&mut frame, &app.screen(), elapsed_ms).unwrap();
 
     // PBM uses the most significant bit for the leftmost pixel and 1 for
     // black. The snapshot shows lit OLED pixels as white.
@@ -60,13 +60,14 @@ fn bitmap(app: &AppModel) -> Vec<u8> {
     bytes
 }
 
-fn for_each_screen(mut check: impl FnMut(&str, &AppModel)) {
+fn for_each_screen(mut check: impl FnMut(&str, &AppModel, u64)) {
+    let mut still = |name, app: &AppModel| check(name, app, oled::SUCCESS_DURATION_MS);
     let mut effects = TestEffects;
     let mut app = AppModel::Init(InitScreen::new());
-    check("welcome", &app);
-    check("unlock-error", &AppModel::Lock(PinScreen::with_error()));
+    still("welcome", &app);
+    still("unlock-error", &AppModel::Lock(PinScreen::with_error()));
     app.update(Message::Next, &mut effects);
-    check("set-code", &app);
+    still("set-code", &app);
 
     // The test build has distinct branding and setup copy. The rest of the
     // screen layouts are exercised in the regular build.
@@ -76,23 +77,23 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel)) {
 
     let mut app = AppModel::Init(InitScreen::new());
     app.update(Message::Back, &mut effects);
-    check("restore", &app);
+    still("restore", &app);
 
     let mut words = ["abandon"; 24];
     words[23] = "art";
     let mut app = AppModel::SeedPhrase(SeedPhraseScreen::new(words));
-    check("backup", &app);
+    still("backup", &app);
     for _ in 0..8 {
         app.update(Message::Next, &mut effects);
     }
-    check("backup-check", &app);
-    check(
+    still("backup-check", &app);
+    still(
         "storage-unavailable",
         &AppModel::Loading(LoadingScreen::new(LoadingReason::StorageFault)),
     );
 
     let mut app = AppModel::Home(HomeScreen::new());
-    check("home", &app);
+    still("home", &app);
     app.update(Message::Next, &mut effects);
     app.update(
         Message::ReceiveAddress {
@@ -101,10 +102,10 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel)) {
         },
         &mut effects,
     );
-    check("receive", &app);
+    still("receive", &app);
     app.update(Message::Select, &mut effects);
     app.update(Message::DescriptorReview { request_id: 1 }, &mut effects);
-    check("descriptor", &app);
+    still("descriptor", &app);
     app.update(Message::Back, &mut effects);
     app.update(
         Message::PsbtReview {
@@ -134,14 +135,21 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel)) {
         },
         &mut effects,
     );
-    check("review-recipient", &app);
+    still("review-recipient", &app);
     app.update(Message::Next, &mut effects);
-    check("review-change", &app);
+    still("review-change", &app);
     app.update(Message::Next, &mut effects);
-    check("review-confirm", &app);
+    still("review-confirm", &app);
     app.update(Message::Select, &mut effects);
+    assert!(!app.screen().success_mark);
     app.update(Message::PsbtSigned { request_id: 2 }, &mut effects);
-    check("signed", &app);
+    assert!(app.screen().success_mark);
+    check("signed-start", &app, 0);
+    check("signed-mid", &app, 200);
+    check("signed", &app, oled::SUCCESS_DURATION_MS);
+    app.update(Message::Next, &mut effects);
+    assert_eq!(app.screen().title, "Testnet");
+    assert!(!app.screen().success_mark);
 }
 
 #[test]
@@ -164,10 +172,10 @@ fn rendered_screens_match_their_reference_bitmaps() {
     }
 
     let mut changed = Vec::new();
-    for_each_screen(|name, app| {
+    for_each_screen(|name, app, elapsed_ms| {
         let filename = format!("{name}.pbm");
         let path = references.join(&filename);
-        let actual = bitmap(app);
+        let actual = bitmap(app, elapsed_ms);
         if update {
             fs::write(&path, &actual).unwrap();
         }
