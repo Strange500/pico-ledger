@@ -77,7 +77,7 @@ Follow the [deterministic hardware test in the development guide](../docs/develo
 
 Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. On a fresh test slot, start setup with the right button, enter and confirm the eight-zero code, verify backup words 4 and 12 (`abandon`) and 24 (`art`), then save. On later boots, unlock with the same code. If the device locks, re-enter the code and retry the sign command.
 
-Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 9,000 sat change, and 1,000 sat fee. At the final screen, press both buttons. Expect the host to write `signed.psbt` with a partial signature and the OLED to show a checkmark. Press right to return home. The host snapshots cover the start, middle, and end of the animation. Repeat and cancel from the first review screen to check rejection.
+Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 9,000 sat change, and 1,000 sat fee. Check that the output pages slide forward and back and that the final review screen reveals its details. On the final screen, release either button before 900 ms and check that the footer resets while the host keeps waiting. Hold both until it fills. Expect the host to write `signed.psbt` with a partial signature and the OLED to show a checkmark. Press right to return home. The host snapshots cover both slide directions, the reveal, the hold meter, and the start, middle, and end of the checkmark. Repeat and cancel from the first review screen to check rejection.
 
 ## Open hardware checks
 

@@ -94,13 +94,13 @@ output filename on each attempt and keep an eye on the OLED.
 
 | Scenario | Expected result |
 | --- | --- |
-| Review and approve | The OLED shows the whole recipient address, 90,000 sat payment, 9,000 sat verified change and 1,000 sat fee. Both buttons on the final screen return a PSBT with a partial signature. |
-| Refuse or approve too early | Both buttons on a non-final review screen produce no output. Left on the first review screen rejects and produces no signed file. |
+| Review and approve | The OLED shows the whole recipient address, 90,000 sat payment, 9,000 sat verified change and 1,000 sat fee. Holding both buttons for 900 ms on the final screen fills the footer and returns a PSBT with a partial signature. |
+| Refuse or approve too early | Press both buttons before the final screen or release either button early on the final screen. The CLI keeps waiting. Left on the first review screen rejects and produces no signed file. |
 | Close CLI during review | Stop the waiting CLI while leaving the Pico powered. Approval clears; reconnecting and signing requires a new review. An approval from the abandoned screen must not apply to the retry. |
 | Disconnect and reconnect | During a benign send or receive operation, unplug the USB data cable. After reconnect, identify the protocol port and retry. Record whether the interruption also power-cycled the board. To test a live session reset, use the close-CLI case with the Pico powered. |
 | Expire review | Wait at least two minutes after the last button press. The device locks and the request yields no signed file. Unlocking and retrying requires a new review. |
 | Expire unlocked Home | Leave Home idle for at least one minute. Device locks. Check that the ordinary status/serial workflow remains usable after unlocking. |
-| Hold a button | One held press produces one action. A deliberate two-button press on the final screen approves once. Check legibility of all pages on the actual OLED, including address wrapping. |
+| Navigate and hold a button | Check that pages slide in the direction of navigation and that the final review screen reveals its content. One held press produces one action. Check legibility after each transition, including address wrapping. |
 
 If you cannot reliably interrupt a payload transfer or reply on the bench,
 mark that timing point pending and record the interruption case you did reach.

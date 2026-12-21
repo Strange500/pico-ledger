@@ -1,14 +1,20 @@
 use alloc::borrow::Cow;
 
+pub const SIGN_HOLD_MS: u64 = 900;
+
 /// Content and emphasis for one UI screen, independent of fonts and pixels.
+#[derive(PartialEq, Eq)]
 pub struct Screen {
     pub title: Cow<'static, str>,
     pub lines: [Option<Line>; 4],
     pub controls: Cow<'static, str>,
     pub left_aligned: bool,
     pub success_mark: bool,
+    pub paged: bool,
+    pub hold_to_sign: bool,
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Line {
     pub text: Cow<'static, str>,
     pub prominent: bool,
@@ -44,6 +50,8 @@ impl Screen {
             controls: controls.into(),
             left_aligned: false,
             success_mark: false,
+            paged: false,
+            hold_to_sign: false,
         }
     }
 
@@ -54,6 +62,16 @@ impl Screen {
 
     pub fn success(mut self) -> Self {
         self.success_mark = true;
+        self
+    }
+
+    pub fn paged(mut self) -> Self {
+        self.paged = true;
+        self
+    }
+
+    pub fn hold_to_sign(mut self) -> Self {
+        self.hold_to_sign = true;
         self
     }
 }

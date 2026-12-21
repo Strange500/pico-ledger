@@ -12,6 +12,7 @@ pub(crate) static SIGNER_CHANNEL: Channel<CriticalSectionRawMutex, SignerMessage
 
 pub(crate) static DISPLAY_READY: AtomicBool = AtomicBool::new(false);
 pub(crate) static DISPLAY_FRAME: AtomicU32 = AtomicU32::new(0);
+pub(crate) static SIGN_HOLD_FRAME: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) enum UsbResponse {
     Completed {

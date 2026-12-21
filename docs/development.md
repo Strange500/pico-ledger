@@ -69,9 +69,15 @@ the screen and converts its colors to monochrome. Each text label uses a top
 baseline and clips to its own rectangle. Change this module for the
 128 × 64 layout, fonts or visual effects. It is an optional `oled` feature of
 the portable core. A different renderer can use the same screen descriptions.
-The [display task](../src/tasks/display.rs) owns the SSD1306 and marks a frame as
-ready after flushing it. Keep device approval tied to the frame actually shown
-when adding transitions.
+The [display task](../src/tasks/display.rs) owns the SSD1306. Review pages
+and receive indices slide in the direction of navigation. A button action that
+opens a different screen reveals its new content over 160 ms. The display task
+publishes the new input frame after the transition is fully visible.
+
+On the final transaction review screen, the footer fills while both buttons
+are held. The [button task](../src/tasks/button.rs) measures the 900 ms hold and
+cancels it when either button is released. The display accepts the completed
+hold for its current frame, and the UI model accepts it on the final review page.
 
 Run the OLED renderer tests on the host without an attached display:
 
@@ -182,7 +188,7 @@ completes does not leave an unlocked or partially saved wallet accessible.
      --port /dev/ttyACM1 sign test-flow/unsigned.psbt test-flow/signed.psbt
    ```
 
-5. Review the 90,000 sat payment, 9,000 sat change, and 1,000 sat fee. Press **both buttons** on the final screen. The CLI should write `test-flow/signed.psbt` with a partial signature. After the USB reply, a checkmark draws in two strokes on the **Signed** screen. Press **right** to return home.
+5. Review the 90,000 sat payment, 9,000 sat change, and 1,000 sat fee. On the final screen, start holding **both buttons**, then release one early. The footer should reset and the CLI should still be waiting. Now hold both until the footer fills. The CLI should write `test-flow/signed.psbt` with a partial signature. After the USB reply, a checkmark draws in two strokes on the **Signed** screen. Press **right** to return home.
 
 When finished, flash a standard build before continuing with a non-deterministic testnet wallet. The standard build uses its own wallet sector.
 

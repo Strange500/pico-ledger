@@ -88,7 +88,7 @@ fn review_rows(review: &TransactionReview, page: usize) -> [String; 6] {
             format!("Pay {sent}"),
             format!("Fee {}", review.fee_sat),
             timing_and_replacement(review).into(),
-            "L: Back  Both: Sign".into(),
+            "L:Back  Hold both".into(),
         ];
     }
     rows
@@ -173,7 +173,16 @@ impl HomeScreen {
             }
         };
         let [title, a, b, c, d, controls] = rows;
-        Screen::new(title, [a, b, c, d].map(Line::text), controls).left_aligned()
+        let screen = Screen::new(title, [a, b, c, d].map(Line::text), controls).left_aligned();
+        match &self.phase {
+            Phase::Reviewing { review, page, .. } if *page == review.outputs.len() => {
+                screen.hold_to_sign()
+            }
+            Phase::Reviewing { .. } | Phase::ReceivePending(_) | Phase::ReceiveAddress { .. } => {
+                screen.paged()
+            }
+            _ => screen,
+        }
     }
 
     pub fn update(&mut self, message: Message, effects: &mut impl Effects) -> Option<AppModel> {
@@ -247,7 +256,7 @@ impl HomeScreen {
                     review,
                     page,
                 },
-                Message::Select,
+                Message::ConfirmSignHold,
             ) if *page == review.outputs.len() => {
                 if effects
                     .send(SignerMessage::ApprovePsbt {

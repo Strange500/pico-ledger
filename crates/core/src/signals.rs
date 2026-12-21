@@ -13,6 +13,7 @@ pub enum Message {
     RestoreRejected,
     Back,
     Select,
+    ConfirmSignHold,
     PasswordChecked(bool),
     Lock,
     PsbtReview {
@@ -32,6 +33,14 @@ pub enum Message {
     PhysicalButton {
         button: PhysicalButton,
         frame: u32,
+    },
+    PhysicalHoldStarted {
+        frame: u32,
+        started_ms: u64,
+    },
+    PhysicalHoldEnded {
+        frame: u32,
+        completed: bool,
     },
     DescriptorReview {
         request_id: u32,

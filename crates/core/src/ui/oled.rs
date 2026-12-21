@@ -17,7 +17,7 @@ use embedded_gui::{
     render::{RenderCtx, StrokeStyle},
 };
 
-use super::screen::Screen;
+use super::screen::{Screen, SIGN_HOLD_MS};
 
 const WIDTH: u32 = 128;
 const HEIGHT: u32 = 64;
@@ -27,21 +27,43 @@ const BODY_HEIGHT: u32 = 40;
 const SIDE_MARGIN: i32 = 4;
 const TEXT_WIDTH: u32 = 120;
 const TITLE_LEFT: i32 = 46;
-pub const SUCCESS_DURATION_MS: u64 = 400;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Animation {
+    SlideLeft,
+    SlideRight,
+    Reveal,
+    Hold,
+    Success,
+}
+
+impl Animation {
+    pub fn duration_ms(self) -> u64 {
+        match self {
+            Self::SlideLeft | Self::SlideRight | Self::Reveal => 160,
+            Self::Hold => SIGN_HOLD_MS,
+            Self::Success => 400,
+        }
+    }
+
+    pub fn changes_screen(self) -> bool {
+        matches!(self, Self::SlideLeft | Self::SlideRight | Self::Reveal)
+    }
+}
 
 /// Draw a complete frame into the supplied buffer. The driver owns flushing it.
 pub fn draw<D: DrawTarget<Color = BinaryColor>>(
     target: &mut D,
     screen: &Screen,
 ) -> Result<(), D::Error> {
-    draw_at(target, screen, SUCCESS_DURATION_MS)
+    draw_at(target, screen, None)
 }
 
-/// Render a frame at the given time since the success screen opened.
+/// Render a frame at the given time into an animation.
 pub fn draw_at<D: DrawTarget<Color = BinaryColor>>(
     target: &mut D,
     screen: &Screen,
-    elapsed_ms: u64,
+    frame: Option<(Animation, u64)>,
 ) -> Result<(), D::Error> {
     target.clear(BinaryColor::Off)?;
     let mut target = target.color_converted::<Rgb565>();
@@ -70,12 +92,48 @@ pub fn draw_at<D: DrawTarget<Color = BinaryColor>>(
         false,
     )?;
 
+    draw_body(&mut ctx, screen, frame)?;
+    draw_controls(&mut ctx, screen, frame)
+}
+
+fn draw_body<D: DrawTarget<Color = Rgb565>>(
+    ctx: &mut RenderCtx<'_, D>,
+    screen: &Screen,
+    frame: Option<(Animation, u64)>,
+) -> Result<(), D::Error> {
     let (body_top, available_height) = if screen.success_mark {
-        draw_checkmark(&mut ctx, elapsed_ms)?;
+        let duration = Animation::Success.duration_ms();
+        let elapsed_ms = frame
+            .filter(|(animation, _)| *animation == Animation::Success)
+            .map_or(duration, |(_, elapsed)| elapsed);
+        draw_checkmark(ctx, elapsed_ms)?;
         (38, 14)
     } else {
         (HEADER_HEIGHT, BODY_HEIGHT)
     };
+    let body = Rect::new(0, body_top as i32, WIDTH, available_height);
+    ctx.set_clip(body);
+    let mut offset = 0;
+    if let Some((animation, elapsed_ms)) = frame {
+        let duration = animation.duration_ms();
+        let elapsed = elapsed_ms.min(duration);
+        match animation {
+            Animation::SlideLeft | Animation::SlideRight => {
+                let remaining = duration - elapsed;
+                let distance = (24 * remaining * remaining / (duration * duration)) as i32;
+                offset = if animation == Animation::SlideLeft {
+                    distance
+                } else {
+                    -distance
+                };
+            }
+            Animation::Reveal => {
+                let height = (u64::from(available_height) * elapsed / duration) as u32;
+                ctx.set_clip(Rect::new(0, body.y, WIDTH, height));
+            }
+            _ => {}
+        }
+    }
     let rows = screen
         .lines
         .iter()
@@ -100,8 +158,8 @@ pub fn draw_at<D: DrawTarget<Color = BinaryColor>>(
         let prominent = line.prominent && allow_prominent;
         let height = line_height(prominent);
         draw_label(
-            &mut ctx,
-            Rect::new(SIDE_MARGIN, top as i32, TEXT_WIDTH, height),
+            ctx,
+            Rect::new(SIDE_MARGIN + offset, top as i32, TEXT_WIDTH, height),
             &line.text,
             Rgb565::WHITE,
             align,
@@ -110,14 +168,41 @@ pub fn draw_at<D: DrawTarget<Color = BinaryColor>>(
         top += height;
     }
 
+    Ok(())
+}
+
+fn draw_controls<D: DrawTarget<Color = Rgb565>>(
+    ctx: &mut RenderCtx<'_, D>,
+    screen: &Screen,
+    frame: Option<(Animation, u64)>,
+) -> Result<(), D::Error> {
+    let bounds = Rect::new(SIDE_MARGIN, CONTROLS_TOP + 1, TEXT_WIDTH, 11);
+    ctx.set_clip(bounds);
     draw_label(
-        &mut ctx,
-        Rect::new(SIDE_MARGIN, CONTROLS_TOP + 1, TEXT_WIDTH, 11),
+        ctx,
+        bounds,
         &screen.controls,
         Rgb565::WHITE,
         Alignment::Center,
         false,
-    )
+    )?;
+    if let Some((Animation::Hold, elapsed_ms)) = frame.filter(|_| screen.hold_to_sign) {
+        let filled = (u64::from(TEXT_WIDTH) * elapsed_ms.min(SIGN_HOLD_MS) / SIGN_HOLD_MS) as u32;
+        if filled != 0 {
+            let progress = Rect::new(bounds.x, bounds.y, filled, bounds.h);
+            ctx.fill_rect(progress, Rgb565::WHITE)?;
+            ctx.set_clip(progress);
+            draw_label(
+                ctx,
+                bounds,
+                &screen.controls,
+                Rgb565::BLACK,
+                Alignment::Center,
+                false,
+            )?;
+        }
+    }
+    Ok(())
 }
 
 fn draw_checkmark<D: DrawTarget<Color = Rgb565>>(
@@ -140,7 +225,7 @@ fn draw_checkmark<D: DrawTarget<Color = Rgb565>>(
             corner,
             end,
             elapsed_ms - FIRST_STROKE_MS,
-            SUCCESS_DURATION_MS - FIRST_STROKE_MS,
+            Animation::Success.duration_ms() - FIRST_STROKE_MS,
         );
         ctx.draw_line_styled(corner.x, corner.y, tip.x, tip.y, style)?;
     }
@@ -179,8 +264,11 @@ fn draw_label<D: DrawTarget<Color = Rgb565>>(
         MonoTextStyle::new(font, color),
         style,
     );
-    ctx.set_clip(bounds);
-    ctx.draw_embedded_graphics(&label).map(|_| ())
+    let clip = ctx.clip();
+    ctx.set_clip(bounds.intersection(clip));
+    let result = ctx.draw_embedded_graphics(&label).map(|_| ());
+    ctx.set_clip(clip);
+    result
 }
 
 fn line_height(prominent: bool) -> u32 {

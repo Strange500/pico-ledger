@@ -2,7 +2,7 @@
 
 **A Bitcoin testnet transaction signer built in Rust for the Raspberry Pi Pico 2 W.**
 
-A computer prepares the transaction. Pico Ledger shows the destination, amount, and network fee on its own screen. The user reviews those details and presses both buttons to approve. The signing keys stay on the device.
+A computer prepares the transaction. Pico Ledger shows the destination, amount, and network fee on its own screen. The user reviews those details and holds both buttons to approve. The signing keys stay on the device.
 
 <p align="center">
   <img src="docs/images/oled-review.png" width="390" alt="Pico Ledger OLED showing a test payment of 90,000 sat and the full recipient address">

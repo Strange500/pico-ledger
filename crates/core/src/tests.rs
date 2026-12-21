@@ -451,7 +451,7 @@ fn lock_and_password_responses_drive_navigation() {
 }
 
 #[test]
-fn psbt_review_requires_final_two_button_confirmation() {
+fn psbt_review_requires_a_completed_hold_on_the_final_page() {
     use bitcoin::hashes::Hash;
 
     let review = crate::psbt::TransactionReview {
@@ -485,13 +485,16 @@ fn psbt_review_requires_final_two_button_confirmation() {
         },
         &mut effects,
     );
-    app.update(Message::Select, &mut effects);
+    app.update(Message::ConfirmSignHold, &mut effects);
     assert_eq!(app.inactivity_timeout().unwrap().as_secs(), 120);
     app.update(Message::Next, &mut effects);
-    app.update(Message::Select, &mut effects);
+    app.update(Message::ConfirmSignHold, &mut effects);
     assert!(effects.commands.is_empty());
     app.update(Message::Next, &mut effects);
     app.update(Message::Select, &mut effects);
+    assert!(app.screen().hold_to_sign);
+    assert!(effects.commands.is_empty());
+    app.update(Message::ConfirmSignHold, &mut effects);
     assert_eq!(
         effects.commands,
         [SignerMessage::ApprovePsbt { request_id: 7 }]
