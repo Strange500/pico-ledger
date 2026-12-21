@@ -1739,6 +1739,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "pico-ledger-ui-harness"
+version = "0.1.0"
+dependencies = [
+ "bitcoin",
+ "cortex-m-rt",
+ "defmt 1.2.0",
+ "defmt-rtt",
+ "embassy-executor",
+ "embassy-futures",
+ "embassy-rp",
+ "embassy-sync",
+ "embassy-time",
+ "embassy-usb",
+ "embedded-alloc",
+ "log",
+ "panic-probe",
+ "pico-ledger-core",
+ "ssd1306",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"

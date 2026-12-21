@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/core", "crates/host"]
+members = [".", "crates/core", "crates/host", "tools/ui-firmware"]
 exclude = ["fuzz"]
 default-members = ["."]
 resolver = "2"

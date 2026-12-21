@@ -96,6 +96,14 @@ jobs:
       - name: Build release
         run: cargo build --locked -p pico-ledger --release
 
+      - name: Build and verify isolation of the OLED test firmware
+        if: matrix.rust == 'stable'
+        run: |
+          cargo build --locked --release -p pico-ledger-ui-harness
+          python3 tools/check_ui_isolation.py target/thumbv8m.main-none-eabihf/release
+          python3 -m py_compile tools/e2e_ui.py tools/e2e_device.py
+          cargo check --locked -p pico-ledger-cli --example verify_fixture --target x86_64-unknown-linux-gnu
+
   linting:
     name: Linting (Clippy)
     runs-on: ubuntu-latest
@@ -109,6 +117,8 @@ jobs:
           target: thumbv8m.main-none-eabihf
       - name: Run clippy
         run: cargo clippy --all-features -- --deny=warnings
+      - name: Lint the OLED test firmware
+        run: cargo clippy --locked -p pico-ledger-ui-harness -- -D warnings
 
   formatting:
     name: Formatting (rustfmt)

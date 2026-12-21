@@ -133,7 +133,7 @@ async fn main(spawner: Spawner) {
     let mut i2c_config = I2cConfig::default();
     i2c_config.frequency = 400_000;
     let i2c = I2c::new_async(p.I2C0, p.PIN_5, p.PIN_4, Irqs, i2c_config);
-    spawn_task!(spawner, display_task(i2c, initial), "Display Task");
+    spawn_task!(spawner, display_task(i2c, initial, None), "Display Task");
 
     // --- 4. Boutons Physiques ---
     let btn_next = Input::new(p.PIN_2, Pull::Up);

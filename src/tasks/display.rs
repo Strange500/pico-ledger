@@ -192,9 +192,15 @@ async fn wait_for_event(wake_at: Option<Instant>) -> Option<Message> {
     }
 }
 
+type FlushObserver = fn(&OledFrame);
+
 /// Background task: drive the SSD1306 128x64 OLED over I2C (GP4 SDA, GP5 SCL).
 #[embassy_executor::task]
-pub async fn display_task(i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>, initial: AppModel) {
+pub async fn display_task(
+    i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>,
+    initial: AppModel,
+    observe_flush: Option<FlushObserver>,
+) {
     let interface = I2CDisplayInterface::new(i2c);
     let mut display = Ssd1306::new(interface, DisplaySize128x64, DisplayRotation::Rotate0)
         .into_buffered_graphics_mode();
@@ -246,6 +252,9 @@ pub async fn display_task(i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>, initi
                 animation_at = Some(now + Duration::from_millis(ANIMATION_FRAME_MS));
             }
             presentation.report_frame(rendered, moving);
+            if let Some(observe) = observe_flush.filter(|_| rendered) {
+                observe(&last_frame);
+            }
             if next.is_none()
                 && presentation
                     .playing

@@ -114,6 +114,46 @@ UPDATE_OLED_SNAPSHOTS=1 cargo test --locked -p pico-ledger-core --features oled 
 Confirm the appearance on the physical Pico after changes to the OLED driver,
 wiring or display module.
 
+### Run the OLED hardware scenarios from USB
+
+On Linux, connect one Pico 2 W with its wired SSD1306 and run from the project
+root. The command builds a separate image, asks for BOOTSEL, flashes it with
+`picotool` and runs the scenarios over its dedicated USB serial port.
+
+```bash
+nix run .#e2e-ui -- --report oled-run
+```
+
+The optional report directory must be new. It receives PBM images and CSV
+timestamps for observed display updates during navigation. The scripts assert
+the complete pages, intermediate animation frames, early release of a hold and
+the success screen after a completed simulated hold. A timestamp is sampled
+after a successful display flush. The host can miss intermediate snapshots, and
+the report describes the frames observed over USB rather than the refresh of
+the physical OLED panel.
+
+The [test application](../tools/ui-firmware/src/main.rs) links the shared OLED
+task but has its own entry point, USB identity, input dispatcher and synthetic
+responses. It does not call the wallet or flash APIs, accept PSBT bytes or
+return a signature. The USB protocol accepts one allowlisted byte per packet.
+The host verifies the USB identity and the `PUI1` handshake before running
+buttons. The flash image uses the same linker reservation for wallet storage
+as the normal image. Normal firmware has no handler for these commands, and CI
+checks the identities in both linked binaries.
+
+For the guided hardware signing check, put the Pico in BOOTSEL and use the
+real protocol port once the deterministic firmware reappears. This run uses the
+public-key test wallet and synthetic transaction described below.
+
+```bash
+nix run .#e2e-device -- /dev/ttyACM1
+```
+
+Use the port that responds to `ping`. The command flashes deterministic
+firmware, guides the physical holds and rejection, and checks the partial
+signature with rust-bitcoin. Flash the standard firmware afterward with
+`nix run .#flash` before using a standard wallet.
+
 ## Backup and recovery check
 
 Copy the numbered backup words and press **right** on the last page. Verify
