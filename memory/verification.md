@@ -81,6 +81,12 @@ Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 
 
 ## Open hardware checks
 
+With one Pico, run `nix run .#e2e-ui -- --report oled-run` after wiring the display.
+The script handles flashing after BOOTSEL, replays USB inputs against the
+synthetic firmware and saves PBMs and observed frame timing. Use
+`nix run .#e2e-device -- /dev/ttyACM1` for the separate real signing check
+with physical buttons. See [the hardware scenarios](../docs/development.md#run-the-oled-hardware-scenarios-from-usb).
+
 Use the [v1 hardware runbook](../docs/v1-hardware-validation.md) and
 [results sheet](../docs/v1-hardware-results.md) for candidate testing. The suite
 includes standard firmware recovery, upgrade, Bitcoin Core testnet4 and

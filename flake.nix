@@ -99,6 +99,41 @@
           echo "Success! The Pico 2 is now flashing and rebooting."
         '';
 
+        e2e-ui = pkgs.writeShellScriptBin "e2e-ui" ''
+          set -euo pipefail
+          export PATH="${pkgs.lib.makeBinPath [toolchain pkgs.llvmPackages.clang-unwrapped pkgs.flip-link pkgs.picotool pkgs.coreutils]}:$PATH"
+          flash_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$flash_dir"' EXIT
+          target_dir="$PWD/target"
+          cargo build --locked --release -p pico-ledger-ui-harness --target-dir "$target_dir" \
+            --target thumbv8m.main-none-eabihf
+          picotool uf2 convert -t elf \
+            "$target_dir/thumbv8m.main-none-eabihf/release/pico-ledger-ui-harness" \
+            "$flash_dir/pico-ledger-ui-harness.uf2" --family rp2350-arm-s
+          echo "Put the Pico in BOOTSEL mode now, then press Enter. Unplug other BOOTSEL devices."
+          IFS= read -r
+          picotool load -v -x "$flash_dir/pico-ledger-ui-harness.uf2"
+          ${pkgs.python3.withPackages (ps: [ps.pyserial])}/bin/python3 tools/e2e_ui.py "$@"
+        '';
+
+        e2e-device = pkgs.writeShellScriptBin "e2e-device" ''
+          set -euo pipefail
+          if [ "$#" -ne 1 ]; then
+            echo "Usage: nix run .#e2e-device -- /dev/ttyACM1" >&2
+            exit 2
+          fi
+          export PATH="${pkgs.lib.makeBinPath [toolchain pkgs.llvmPackages.clang-unwrapped pkgs.flip-link pkgs.gnused]}:$PATH"
+          host_target="$(rustc -vV | sed -n 's/^host: //p')"
+          cargo build --locked --release -p pico-ledger-cli --target "$host_target" \
+            --target-dir "$PWD/target" --bin pico-ledger-cli --example verify_fixture
+          echo "Use a bench Pico. Put it in BOOTSEL mode, then press Enter to flash test-mode."
+          IFS= read -r
+          CARGO_TARGET_DIR="$PWD/target" ${flash-script}/bin/flash-pico --locked --features test-mode
+          ${pkgs.python3}/bin/python3 tools/e2e_device.py \
+            "$PWD/target/$host_target/release/pico-ledger-cli" \
+            "$PWD/target/$host_target/release/examples/verify_fixture" "$1"
+        '';
+
         watch-script = pkgs.writeShellScriptBin "watch-logs" ''
           set -euo pipefail
           export PATH="${pkgs.lib.makeBinPath [pkgs.tio pkgs.coreutils]}:$PATH"
@@ -139,6 +174,14 @@
         apps.default = {
           type = "app";
           program = "${flash-watch-script}/bin/flash-watch";
+        };
+        apps.e2e-ui = {
+          type = "app";
+          program = "${e2e-ui}/bin/e2e-ui";
+        };
+        apps.e2e-device = {
+          type = "app";
+          program = "${e2e-device}/bin/e2e-device";
         };
         apps.flash = {
           type = "app";
