@@ -64,8 +64,9 @@ title, text, emphasis and controls. Edit the descriptions in
 [`ui/screens`](../crates/core/src/ui/screens/) to change what an individual
 screen says.
 
-The [OLED renderer](../crates/core/src/ui/oled.rs) uses `embedded-gui` for text
-and layout, and converts its colors to monochrome. Change this module for the
+The [OLED renderer](../crates/core/src/ui/oled.rs) uses `embedded-gui` to compose
+the screen and converts its colors to monochrome. Each text label uses a top
+baseline and clips to its own rectangle. Change this module for the
 128 × 64 layout, fonts or visual effects. It is an optional `oled` feature of
 the portable core. A different renderer can use the same screen descriptions.
 The [display task](../src/tasks/display.rs) owns the SSD1306 and marks a frame as
@@ -78,6 +79,25 @@ Run the OLED renderer tests on the host without an attached display:
 cargo test --locked -p pico-ledger-core --features oled \
   --target x86_64-unknown-linux-gnu
 ```
+
+The tests render screens at 128 × 64 with synthetic data, compare their pixels
+with the [reference bitmaps](../crates/core/tests/oled_snapshots/), and check
+that a line stays in its own row. GitHub Actions also checks the demo screens
+and attaches the rendered frames when a host test fails. To export the
+current images locally, set `OLED_SNAPSHOT_OUTPUT` to a directory. The PBM
+files can be opened in an image viewer and zoomed without smoothing.
+
+For intentional visual changes, review the exported images before updating
+the references. Use `--features oled` for the regular firmware screens and
+`--features oled,test-mode` for the demo screens:
+
+```bash
+UPDATE_OLED_SNAPSHOTS=1 cargo test --locked -p pico-ledger-core --features oled \
+  --target x86_64-unknown-linux-gnu --test oled_snapshots
+```
+
+Confirm the appearance on the physical Pico after changes to the OLED driver,
+wiring or display module.
 
 ## Backup and recovery check
 

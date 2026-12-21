@@ -3,17 +3,15 @@
 
 use embedded_graphics::{
     draw_target::DrawTarget,
+    geometry::Point,
     mono_font::{
         ascii::{FONT_10X20, FONT_5X8, FONT_6X10},
-        MonoFont,
+        MonoFont, MonoTextStyle,
     },
     pixelcolor::{BinaryColor, Rgb565, RgbColor},
+    text::{Alignment, Baseline, Text, TextStyleBuilder},
 };
-use embedded_gui::{
-    adapter::DrawTargetColorExt,
-    geometry::Rect,
-    render::{RenderCtx, TextAlign, TextStyle, VerticalAlign},
-};
+use embedded_gui::{adapter::DrawTargetColorExt, geometry::Rect, render::RenderCtx};
 
 use super::screen::Screen;
 
@@ -41,15 +39,21 @@ pub fn draw<D: DrawTarget<Color = BinaryColor>>(
     } else {
         "PICO /"
     };
-    let header = TextStyle::new(Rgb565::BLACK)
-        .with_font(&FONT_6X10)
-        .with_vertical_align(VerticalAlign::Middle);
-    ctx.draw_text_in(Rect::new(SIDE_MARGIN, 0, 42, HEADER_HEIGHT), brand, header)?;
-    let title_bounds = Rect::new(TITLE_LEFT, 0, 78, HEADER_HEIGHT);
-    ctx.draw_text_in(
-        title_bounds,
+    draw_label(
+        &mut ctx,
+        Rect::new(SIDE_MARGIN, 0, 42, HEADER_HEIGHT),
+        brand,
+        Rgb565::BLACK,
+        Alignment::Left,
+        false,
+    )?;
+    draw_label(
+        &mut ctx,
+        Rect::new(TITLE_LEFT, 0, 78, HEADER_HEIGHT),
         &screen.title,
-        header.with_font(fitting_font(&screen.title, title_bounds.w, false)),
+        Rgb565::BLACK,
+        Alignment::Left,
+        false,
     )?;
 
     let rows = screen.lines.iter().flatten();
@@ -64,31 +68,64 @@ pub fn draw<D: DrawTarget<Color = BinaryColor>>(
         .sum();
     let mut top = HEADER_HEIGHT + (BODY_HEIGHT - body_height) / 2;
     let align = if screen.left_aligned {
-        TextAlign::Left
+        Alignment::Left
     } else {
-        TextAlign::Center
+        Alignment::Center
     };
-    let foreground = TextStyle::new(Rgb565::WHITE).with_vertical_align(VerticalAlign::Middle);
     for line in rows {
         let prominent = line.prominent && allow_prominent;
         let height = line_height(prominent);
-        ctx.draw_text_in(
+        draw_label(
+            &mut ctx,
             Rect::new(SIDE_MARGIN, top as i32, TEXT_WIDTH, height),
             &line.text,
-            foreground
-                .with_align(align)
-                .with_font(fitting_font(&line.text, TEXT_WIDTH, prominent)),
+            Rgb565::WHITE,
+            align,
+            prominent,
         )?;
         top += height;
     }
 
-    ctx.draw_text_in(
+    draw_label(
+        &mut ctx,
         Rect::new(SIDE_MARGIN, CONTROLS_TOP + 1, TEXT_WIDTH, 11),
         &screen.controls,
-        foreground
-            .with_align(TextAlign::Center)
-            .with_font(fitting_font(&screen.controls, TEXT_WIDTH, false)),
+        Rgb565::WHITE,
+        Alignment::Center,
+        false,
     )
+}
+
+fn draw_label<D: DrawTarget<Color = Rgb565>>(
+    ctx: &mut RenderCtx<'_, D>,
+    bounds: Rect,
+    text: &str,
+    color: Rgb565,
+    align: Alignment,
+    prominent: bool,
+) -> Result<(), D::Error> {
+    let font = fitting_font(text, bounds.w, prominent);
+    let x = bounds.x
+        + match align {
+            Alignment::Left => 0,
+            Alignment::Center => bounds.w as i32 / 2,
+            Alignment::Right => bounds.w as i32 - 1,
+        };
+    let y = bounds.y + (bounds.h.saturating_sub(font.character_size.height) / 2) as i32;
+    // The mono font adapter in embedded-gui 0.2.7 positions glyphs at a baseline.
+    // Draw with an explicit top baseline and clipping for this label.
+    let style = TextStyleBuilder::new()
+        .alignment(align)
+        .baseline(Baseline::Top)
+        .build();
+    let label = Text::with_text_style(
+        text,
+        Point::new(x, y),
+        MonoTextStyle::new(font, color),
+        style,
+    );
+    ctx.set_clip(bounds);
+    ctx.draw_embedded_graphics(&label).map(|_| ())
 }
 
 fn line_height(prominent: bool) -> u32 {
@@ -126,6 +163,38 @@ mod tests {
     };
 
     type Frame = Framebuffer<BinaryColor, RawU1, LittleEndian, 128, 64, 1024>;
+
+    #[test]
+    fn body_text_stays_inside_its_row() {
+        let render = |text| {
+            let screen = Screen::new(
+                "Testnet",
+                [
+                    Line::text(""),
+                    Line::text(text),
+                    Line::text(""),
+                    Line::text(""),
+                ],
+                "",
+            );
+            let mut frame = Frame::new();
+            draw(&mut frame, &screen).unwrap();
+            frame
+        };
+        let empty = render("");
+        let actual = render("Amount 90000 sat");
+        assert_ne!(actual, empty);
+        for y in 0..64 {
+            for x in 0..128 {
+                if actual.pixel(Point::new(x, y)) != empty.pixel(Point::new(x, y)) {
+                    assert!(
+                        (22..32).contains(&y),
+                        "row pixel outside its bounds at ({x}, {y})"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn receive_keeps_the_last_character_of_a_full_width_address_row() {

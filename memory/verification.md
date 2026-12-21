@@ -64,9 +64,12 @@ whole address between them. Press both buttons to return home. The host suite
 compares device and CLI derivation, including the valid index boundary, and
 verifies that the locked wallet refuses derivation.
 
-The `oled` host feature renders into a monochrome test buffer. It checks that
-a complete address row reaches its final character and that changing screens
-clears the previous frame. Repeat the readability check on the physical OLED.
+The `oled` host feature renders into a 128 × 64 monochrome buffer. Unit tests
+check that text stays in its own row, the full address reaches its final
+character, and changing screens clears the previous frame. The integration
+suite compares regular and demo screens to PBM references. CI uploads actual
+frames on failure. See the [rendering test guide](../docs/development.md#change-the-display)
+and repeat the readability check on the physical OLED.
 
 ## Verify USB signing on a Pico
 
