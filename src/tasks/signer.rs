@@ -90,7 +90,10 @@ async fn generate_wallet(
                 .send(Message::SeedPhraseGenerated(words))
                 .await;
         }
-        Err(error) => log_error!("Seed generation failed: {}", error),
+        Err(error) => {
+            log_error!("Seed generation failed: {}", error);
+            MESSAGE_QUEUE.send(Message::SeedPhraseFailed).await;
+        }
     }
 }
 

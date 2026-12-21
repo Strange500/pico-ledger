@@ -37,10 +37,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Run portable core unit tests
-        run: cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu
-      - name: Check deterministic setup code
-        run: cargo test --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu --features test-mode test_mode_setup_requires_the_unlock_code
+      - name: Run portable core and OLED tests
+        env:
+          OLED_SNAPSHOT_OUTPUT: ${{ runner.temp }}/oled-snapshots
+        run: cargo test --locked -p pico-ledger-core --features oled --target x86_64-unknown-linux-gnu
+      - name: Check deterministic setup code and OLED snapshots
+        env:
+          OLED_SNAPSHOT_OUTPUT: ${{ runner.temp }}/oled-snapshots
+        run: |
+          cargo test --locked -p pico-ledger-core --features oled,test-mode --target x86_64-unknown-linux-gnu --lib test_mode_setup_requires_the_unlock_code
+          cargo test --locked -p pico-ledger-core --features oled,test-mode --target x86_64-unknown-linux-gnu --test oled_snapshots
+      - name: Upload OLED frames on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: oled-snapshots
+          path: ${{ runner.temp }}/oled-snapshots
+          if-no-files-found: ignore
       - name: Run host CLI unit tests
         run: cargo test --locked -p pico-ledger-cli --target x86_64-unknown-linux-gnu
 
@@ -52,7 +65,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - run: cargo clippy --locked -p pico-ledger-core --target x86_64-unknown-linux-gnu --all-targets -- -D warnings
+      - run: cargo clippy --locked -p pico-ledger-core --features oled --target x86_64-unknown-linux-gnu --all-targets -- -D warnings
 
   building:
     # libsecp256k1 contains C code. Building the bare-metal ARM target therefore

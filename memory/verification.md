@@ -64,13 +64,20 @@ whole address between them. Press both buttons to return home. The host suite
 compares device and CLI derivation, including the valid index boundary, and
 verifies that the locked wallet refuses derivation.
 
+The `oled` host feature renders into a 128 × 64 monochrome buffer. Unit tests
+check that text stays in its own row, the full address reaches its final
+character, and changing screens clears the previous frame. The integration
+suite compares regular and demo screens to PBM references. CI uploads actual
+frames on failure. See the [rendering test guide](../docs/development.md#change-the-display)
+and repeat the readability check on the physical OLED.
+
 ## Verify USB signing on a Pico
 
 Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.
 
 Generate the fixture and identify the protocol port with `ping` before unlocking the Pico. The unlocked home screen has a one-minute inactivity window. On a fresh test slot, start setup with the right button, enter and confirm the eight-zero code, verify backup words 4 and 12 (`abandon`) and 24 (`art`), then save. On later boots, unlock with the same code. If the device locks, re-enter the code and retry the sign command.
 
-Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 9,000 sat change, and 1,000 sat fee. At the final screen, press both buttons. Expect the host to write `signed.psbt` with a partial signature. Repeat and cancel from the first review screen to check rejection.
+Send the fixture PSBT and verify the three screens show a 90,000 sat recipient, 9,000 sat change, and 1,000 sat fee. Check that the output pages move together forward and back and that the final page slides in vertically. On the final screen, release either button before 900 ms and check that the bar below the controls clears while the host keeps waiting. Hold both until it fills. Expect the host to write `signed.psbt` with a partial signature and the OLED to show a checkmark. Press right to return home. The host snapshots cover the three slide directions, work screens, the hold meter, and the checkmark. Unit tests check the slide endpoints and changed-pixel updates. Repeat and cancel from the first review screen to check rejection.
 
 ## Open hardware checks
 

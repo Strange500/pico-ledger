@@ -14,6 +14,16 @@ use alloc::{vec, vec::Vec};
 const PASSWORD: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
 const WRONG: [&str; 8] = ["8"; 8];
 
+#[test]
+fn wallet_creation_failure_leaves_the_waiting_screen_and_offers_retry() {
+    let mut effects = Recorder::default();
+    let mut app = AppModel::Loading(LoadingScreen::new(LoadingReason::GeneratingSeedPhrase));
+    app.update(Message::SeedPhraseFailed, &mut effects);
+    assert_eq!(app.screen().controls, "R: Restart setup");
+    app.update(Message::Next, &mut effects);
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+}
+
 #[derive(Default)]
 struct Recorder {
     commands: Vec<SignerMessage>,
@@ -451,7 +461,7 @@ fn lock_and_password_responses_drive_navigation() {
 }
 
 #[test]
-fn psbt_review_requires_final_two_button_confirmation() {
+fn psbt_review_requires_a_completed_hold_on_the_final_page() {
     use bitcoin::hashes::Hash;
 
     let review = crate::psbt::TransactionReview {
@@ -485,13 +495,16 @@ fn psbt_review_requires_final_two_button_confirmation() {
         },
         &mut effects,
     );
-    app.update(Message::Select, &mut effects);
+    app.update(Message::ConfirmSignHold, &mut effects);
     assert_eq!(app.inactivity_timeout().unwrap().as_secs(), 120);
     app.update(Message::Next, &mut effects);
-    app.update(Message::Select, &mut effects);
+    app.update(Message::ConfirmSignHold, &mut effects);
     assert!(effects.commands.is_empty());
     app.update(Message::Next, &mut effects);
     app.update(Message::Select, &mut effects);
+    assert!(app.screen().hold_to_sign);
+    assert!(effects.commands.is_empty());
+    app.update(Message::ConfirmSignHold, &mut effects);
     assert_eq!(
         effects.commands,
         [SignerMessage::ApprovePsbt { request_id: 7 }]

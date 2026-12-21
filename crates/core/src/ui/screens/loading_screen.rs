@@ -1,10 +1,7 @@
-use super::layout::screen;
 use crate::ui::screens::pin_screen::PinScreen;
-use buoyant::view::{Text, View};
-use embedded_graphics::mono_font::ascii::FONT_6X10;
-use embedded_graphics::pixelcolor::BinaryColor;
 
 use crate::signals::Message;
+use crate::ui::screen::{Line, Screen};
 use crate::ui::screens::home_screen::HomeScreen;
 use crate::ui::screens::seed_phrase_screen::SeedPhraseScreen;
 use crate::ui::state::AppModel;
@@ -12,6 +9,7 @@ use crate::ui::state::AppModel;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadingReason {
     GeneratingSeedPhrase,
+    RetryGeneration,
     CheckingPassword,
     RestoringWallet,
     RetryRestoreSave,
@@ -27,23 +25,30 @@ impl LoadingScreen {
         Self { loading_reason }
     }
 
-    pub fn view(&self) -> impl View<BinaryColor, AppModel> {
+    pub fn screen(&self) -> Screen {
         let (title, status) = match self.loading_reason {
             LoadingReason::GeneratingSeedPhrase => ("Please wait", "Creating wallet..."),
+            LoadingReason::RetryGeneration => ("Wallet setup", "Could not create"),
             LoadingReason::CheckingPassword => ("Please wait", "Checking code..."),
             LoadingReason::RestoringWallet => ("Please wait", "Saving wallet..."),
             LoadingReason::RetryRestoreSave => ("Wallet storage", "Save failed"),
             LoadingReason::StorageFault => ("Wallet storage", "Storage unavailable"),
         };
-        screen(
+        let screen = Screen::new(
             title,
-            Text::new(status, &FONT_6X10),
-            if self.loading_reason == LoadingReason::RetryRestoreSave {
-                "R: Retry save"
-            } else {
-                ""
+            [Line::text(status)],
+            match self.loading_reason {
+                LoadingReason::RetryRestoreSave => "R: Retry save",
+                LoadingReason::RetryGeneration => "R: Restart setup",
+                _ => "",
             },
-        )
+        );
+        match self.loading_reason {
+            LoadingReason::GeneratingSeedPhrase
+            | LoadingReason::CheckingPassword
+            | LoadingReason::RestoringWallet => screen.working(),
+            _ => screen,
+        }
     }
 
     pub fn update(
@@ -58,6 +63,15 @@ impl LoadingScreen {
                 } else {
                     None
                 }
+            }
+            Message::SeedPhraseFailed
+                if self.loading_reason == LoadingReason::GeneratingSeedPhrase =>
+            {
+                self.loading_reason = LoadingReason::RetryGeneration;
+                None
+            }
+            Message::Next if self.loading_reason == LoadingReason::RetryGeneration => {
+                Some(AppModel::PasswordCreation(PinScreen::new()))
             }
             Message::PasswordChecked(is_valid) => {
                 if self.loading_reason == LoadingReason::CheckingPassword {

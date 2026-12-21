@@ -1,11 +1,8 @@
-use super::layout::screen;
 use crate::ui::screens::pin_screen::PinScreen;
 use crate::ui::screens::restore_screen::RestoreScreen;
-use buoyant::view::{Text, VStack, View};
-use embedded_graphics::mono_font::ascii::{FONT_10X20, FONT_6X10};
-use embedded_graphics::pixelcolor::BinaryColor;
 
 use crate::signals::Message;
+use crate::ui::screen::{Line, Screen};
 use crate::ui::state::AppModel;
 
 pub struct InitScreen;
@@ -15,25 +12,22 @@ impl InitScreen {
         Self
     }
 
-    pub fn view(&self) -> impl View<BinaryColor, AppModel> {
-        screen(
+    pub fn screen(&self) -> Screen {
+        Screen::new(
             if cfg!(feature = "test-mode") {
                 "Public keys"
             } else {
                 "Welcome"
             },
-            VStack::new((
-                Text::new("Pico Ledger", &FONT_10X20),
-                Text::new(
-                    if cfg!(feature = "test-mode") {
-                        "Never fund this build"
-                    } else {
-                        "Testnet only"
-                    },
-                    &FONT_6X10,
-                ),
-                Text::new("Saved after backup", &FONT_6X10),
-            )),
+            [
+                Line::prominent("Pico Ledger"),
+                Line::text(if cfg!(feature = "test-mode") {
+                    "Never fund this build"
+                } else {
+                    "Testnet only"
+                }),
+                Line::text("Saved after backup"),
+            ],
             if cfg!(feature = "test-mode") {
                 "R: Start setup"
             } else {

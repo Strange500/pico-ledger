@@ -89,8 +89,12 @@ address, the amount, and whether it is verified change. The final screen shows t
 total paid to recipients and the fee in satoshis. It also indicates whether a time lock is set
 or the transaction signals replacement. The offline device has no chain state for
 determining whether a lock condition has already been met. Right advances and left goes
-back. Left cancels on the first screen. Press both buttons on the final screen to
-approve the exact PSBT held by the signer.
+back. Left cancels on the first screen. Hold both buttons for 900 ms on the
+final screen to approve the exact PSBT held by the signer. The bar below the
+footer label fills during the hold and clears if either button is released early.
+
+After the device sends the signed PSBT, the OLED shows **Transaction signed**
+and draws a checkmark. Press **right** to return home.
 
 Approval screens allow two minutes between button presses. The idle home screen
 locks after one minute. Locking cancels any pending request. Rejections and

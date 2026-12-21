@@ -9,10 +9,12 @@ use crate::wallet::RecoveryPhrase;
 pub enum Message {
     Next,
     SeedPhraseGenerated([&'static str; 24]),
+    SeedPhraseFailed,
     WalletSaved(bool),
     RestoreRejected,
     Back,
     Select,
+    ConfirmSignHold,
     PasswordChecked(bool),
     Lock,
     PsbtReview {
@@ -32,6 +34,14 @@ pub enum Message {
     PhysicalButton {
         button: PhysicalButton,
         frame: u32,
+    },
+    PhysicalHoldStarted {
+        frame: u32,
+        started_ms: u64,
+    },
+    PhysicalHoldEnded {
+        frame: u32,
+        completed: bool,
     },
     DescriptorReview {
         request_id: u32,

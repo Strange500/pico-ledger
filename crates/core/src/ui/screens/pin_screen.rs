@@ -1,10 +1,7 @@
-use super::layout::screen;
 use alloc::format;
-use buoyant::view::{Text, VStack, View};
-use embedded_graphics::mono_font::ascii::{FONT_10X20, FONT_6X10};
-use embedded_graphics::pixelcolor::BinaryColor;
 
 use crate::signals::{Effects, Message, SignerMessage};
+use crate::ui::screen::{Line, Screen};
 use crate::ui::screens::init_screen::InitScreen;
 use crate::ui::screens::loading_screen::{LoadingReason, LoadingScreen};
 use crate::ui::state::AppModel;
@@ -52,7 +49,7 @@ impl PinScreen {
         ERASE + usize::from(self.entered != 0)
     }
 
-    pub fn view(&self, creating: bool) -> impl View<BinaryColor, AppModel> + use<> {
+    pub fn screen(&self, creating: bool) -> Screen {
         let (mut title, mut hint) = match (creating, self.first_entry.is_some(), self.error) {
             (true, true, _) => ("Confirm code", "Enter the same code"),
             (true, false, true) => ("Set code", "Codes did not match"),
@@ -85,13 +82,13 @@ impl PinScreen {
             DIGITS.get(self.choice).copied().unwrap_or("Erase")
         };
         let progress = format!("{}  {}/8", &"********"[..self.entered], self.entered);
-        screen(
+        Screen::new(
             title,
-            VStack::new((
-                Text::new(hint, &FONT_6X10),
-                Text::new(selection, &FONT_10X20),
-                Text::new(progress, &FONT_6X10),
-            )),
+            [
+                Line::text(hint),
+                Line::prominent(selection),
+                Line::text(progress),
+            ],
             if self.restoring.is_some() && self.entered == self.digits.len() {
                 "L: Cancel Both: OK"
             } else {
