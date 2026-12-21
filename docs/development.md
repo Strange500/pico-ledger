@@ -111,8 +111,8 @@ UPDATE_OLED_SNAPSHOTS=1 cargo test --locked -p pico-ledger-core --features oled 
   --target x86_64-unknown-linux-gnu --test oled_snapshots
 ```
 
-Confirm the appearance on the physical Pico after changes to the OLED driver,
-wiring or display module.
+Confirm the appearance on the physical Pico after changes to OLED layout, the
+driver, wiring or display module.
 
 ### Run the OLED hardware scenarios from USB
 
@@ -237,7 +237,7 @@ completes does not leave an unlocked or partially saved wallet accessible.
      --port /dev/ttyACM1 sign test-flow/unsigned.psbt test-flow/signed.psbt
    ```
 
-5. Review the 90,000 sat payment, 9,000 sat change, and 1,000 sat fee. On the final screen, start holding **both buttons**, then release one early. The bar below the controls should clear and the CLI should still be waiting. Now hold both until the bar fills. The CLI should write `test-flow/signed.psbt` with a partial signature. After the USB reply, a checkmark draws in two strokes on the **Signed** screen. Press **right** to return home.
+5. Review the 90,000 sat payment and 9,000 sat change, comparing every character on their respective address pages. Check the 1,000 sat fee and any transaction notices. On the final screen, start holding **both buttons**, then release one early. The bar below the controls should clear and the CLI should still be waiting. Now hold both until the bar fills. The CLI should write `test-flow/signed.psbt` with a partial signature. After the USB reply, a checkmark draws in two strokes on the **Signed** screen. Press **right** to return home.
 
 When finished, flash a standard build before continuing with a non-deterministic testnet wallet. The standard build uses its own wallet sector.
 

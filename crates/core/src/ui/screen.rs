@@ -20,26 +20,41 @@ pub struct Screen {
     pub paged: bool,
     pub hold_to_sign: bool,
     pub activity: Activity,
+    pub full_title: bool,
 }
 
 #[derive(PartialEq, Eq)]
 pub struct Line {
     pub text: Cow<'static, str>,
-    pub prominent: bool,
+    pub size: TextSize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TextSize {
+    Normal,
+    Wide,
+    Prominent,
 }
 
 impl Line {
     pub fn text(text: impl Into<Cow<'static, str>>) -> Self {
         Self {
             text: text.into(),
-            prominent: false,
+            size: TextSize::Normal,
+        }
+    }
+
+    pub fn wide(text: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            text: text.into(),
+            size: TextSize::Wide,
         }
     }
 
     pub fn prominent(text: impl Into<Cow<'static, str>>) -> Self {
         Self {
             text: text.into(),
-            prominent: true,
+            size: TextSize::Prominent,
         }
     }
 }
@@ -61,11 +76,17 @@ impl Screen {
             paged: false,
             hold_to_sign: false,
             activity: Activity::Idle,
+            full_title: false,
         }
     }
 
     pub fn left_aligned(mut self) -> Self {
         self.left_aligned = true;
+        self
+    }
+
+    pub fn full_title(mut self) -> Self {
+        self.full_title = true;
         self
     }
 

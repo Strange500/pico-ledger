@@ -84,14 +84,16 @@ cargo run -p pico-ledger-cli --target x86_64-unknown-linux-gnu -- \
 ```
 
 The client accepts binary PSBT v0 files up to 16 KiB. The device validates the PSBT
-against the unlocked testnet BIP84 wallet. Each output gets a screen with the full
-address, the amount, and whether it is verified change. The final screen shows the
-total paid to recipients and the fee in satoshis. It also indicates whether a time lock is set
-or the transaction signals replacement. The offline device has no chain state for
-determining whether a lock condition has already been met. Right advances and left goes
-back. Left cancels on the first screen. Hold both buttons for 900 ms on the
-final screen to approve the exact PSBT held by the signer. The bar below the
-footer label fills during the hold and clears if either button is released early.
+against the unlocked testnet BIP84 wallet. For each numbered recipient or verified
+change output, check the amount and then compare the complete address. Spaces in
+an address only separate groups of characters. Review the fee and any transaction
+notices before the final testnet summary of payment and fee. An offline signer
+cannot determine whether a lock condition has already been met. A replacement
+notice means the transaction signals replacement, not that it has been replaced.
+Right advances and left goes back. Left cancels on the first screen. Hold both
+buttons for 900 ms on the final screen to approve the exact PSBT held by the
+signer. The bar below the controls fills during the hold and clears if either
+button is released early.
 
 After the device sends the signed PSBT, the OLED shows **Transaction signed**
 and draws a checkmark. Press **right** to return home.

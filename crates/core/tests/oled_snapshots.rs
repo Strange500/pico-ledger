@@ -88,9 +88,18 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, Capture<'_>)) {
     app.update(Message::Next, &mut effects);
     check("set-code", &app, Capture::Still);
 
-    // The test build has distinct branding and setup copy. The rest of the
-    // screen layouts are exercised in the regular build.
     if cfg!(feature = "test-mode") {
+        let mut app = AppModel::Home(HomeScreen::new());
+        app.update(
+            Message::PsbtReview {
+                request_id: 2,
+                review: fixture(),
+            },
+            &mut effects,
+        );
+        check("review-recipient", &app, Capture::Still);
+        app.update(Message::Next, &mut effects);
+        check("review-recipient-address", &app, Capture::Still);
         return;
     }
 
@@ -131,36 +140,14 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, Capture<'_>)) {
     app.update(
         Message::PsbtReview {
             request_id: 2,
-            review: TransactionReview {
-                txid: Txid::all_zeros(),
-                version: 2,
-                lock_time: 300_000,
-                input_count: 1,
-                sequences: vec![0xffff_fffd],
-                total_input_sat: 100_000,
-                total_output_sat: 99_000,
-                fee_sat: 1_000,
-                outputs: vec![
-                    ReviewedOutput {
-                        address: RECIPIENT.into(),
-                        amount_sat: 90_000,
-                        is_change: false,
-                    },
-                    ReviewedOutput {
-                        address: CHANGE.into(),
-                        amount_sat: 9_000,
-                        is_change: true,
-                    },
-                ],
-            },
+            review: fixture(),
         },
         &mut effects,
     );
     check("review-recipient", &app, Capture::Still);
     let recipient = app.screen();
     app.update(Message::Next, &mut effects);
-    check("review-change", &app, Capture::Still);
-    let change = app.screen();
+    let address = app.screen();
     check(
         "review-slide-left",
         &app,
@@ -170,15 +157,25 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, Capture<'_>)) {
     check(
         "review-slide-right",
         &app,
-        Capture::Transition(&change, Animation::SlideRight, 96),
+        Capture::Transition(&address, Animation::SlideRight, 96),
     );
-    app.update(Message::Next, &mut effects);
+    for name in [
+        "review-recipient-address",
+        "review-change",
+        "review-change-address",
+        "review-fee",
+        "review-notices",
+    ] {
+        app.update(Message::Next, &mut effects);
+        check(name, &app, Capture::Still);
+    }
+    let notices = app.screen();
     app.update(Message::Next, &mut effects);
     check("review-confirm", &app, Capture::Still);
     check(
         "review-slide-up",
         &app,
-        Capture::Transition(&change, Animation::SlideUp, 128),
+        Capture::Transition(&notices, Animation::SlideUp, 128),
     );
     check(
         "review-hold-mid",
@@ -209,6 +206,65 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, Capture<'_>)) {
     app.update(Message::Next, &mut effects);
     assert_eq!(app.screen().title, "Testnet");
     assert!(!app.screen().success_mark);
+
+    const MAX_MONEY: u64 = 21_000_000 * 100_000_000;
+    for (pay, fee, name) in [
+        (MAX_MONEY, 0, "review-large-pay"),
+        (0, MAX_MONEY, "review-large-fee"),
+    ] {
+        let mut review = fixture();
+        review.outputs.truncate(1);
+        review.outputs[0].amount_sat = pay;
+        review.total_input_sat = MAX_MONEY;
+        review.total_output_sat = pay;
+        review.fee_sat = fee;
+        review.lock_time = 0;
+        review.sequences[0] = u32::MAX;
+        let mut app = AppModel::Home(HomeScreen::new());
+        app.update(
+            Message::PsbtReview {
+                request_id: 3,
+                review,
+            },
+            &mut effects,
+        );
+        if pay != 0 {
+            check("review-large-amount", &app, Capture::Still);
+        }
+        app.update(Message::Next, &mut effects);
+        app.update(Message::Next, &mut effects);
+        if fee != 0 {
+            check("review-large-fee-page", &app, Capture::Still);
+        }
+        app.update(Message::Next, &mut effects);
+        assert!(app.screen().hold_to_sign);
+        check(name, &app, Capture::Still);
+    }
+}
+
+fn fixture() -> TransactionReview {
+    TransactionReview {
+        txid: Txid::all_zeros(),
+        version: 2,
+        lock_time: 300_000,
+        input_count: 1,
+        sequences: vec![0xffff_fffd],
+        total_input_sat: 100_000,
+        total_output_sat: 99_000,
+        fee_sat: 1_000,
+        outputs: vec![
+            ReviewedOutput {
+                address: RECIPIENT.into(),
+                amount_sat: 90_000,
+                is_change: false,
+            },
+            ReviewedOutput {
+                address: CHANGE.into(),
+                amount_sat: 9_000,
+                is_change: true,
+            },
+        ],
+    }
 }
 
 #[test]
