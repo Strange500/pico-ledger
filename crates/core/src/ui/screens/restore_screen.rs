@@ -1,20 +1,12 @@
 use alloc::format;
-use buoyant::{
-    match_view,
-    view::{Text, VStack, View},
-};
-use embedded_graphics::{
-    mono_font::ascii::{FONT_10X20, FONT_6X10},
-    pixelcolor::BinaryColor,
-};
 use zeroize::Zeroize;
 
 use super::{
     init_screen::InitScreen,
-    layout::screen,
     pin_screen::PinScreen,
     word_picker::{english_word, WordInput, WordPicker},
 };
+use crate::ui::screen::{Line, Screen};
 use crate::{signals::Message, ui::state::AppModel, wallet::RecoveryPhrase};
 
 #[derive(Default)]
@@ -33,30 +25,32 @@ impl Drop for RestoreScreen {
 }
 
 impl RestoreScreen {
-    pub fn view(&self) -> impl View<BinaryColor, AppModel> + use<> {
-        match_view!(self.confirmed.is_some(), {
-            true => screen(
+    pub fn screen(&self) -> Screen {
+        if self.confirmed.is_some() {
+            Screen::new(
                 "Restore code",
-                VStack::new((
-                    Text::new("Use original code", &FONT_6X10),
-                    Text::new("A different code", &FONT_6X10),
-                    Text::new("opens another wallet", &FONT_6X10),
-                )),
+                [
+                    Line::text("Use original code"),
+                    Line::text("A different code"),
+                    Line::text("opens another wallet"),
+                ],
                 "L: Cancel  R: Next",
-            ),
-            false => {
-                let (choice, hint) = self.picker.selection(self.entered != 0);
-                screen(
-                    format!("Restore {:02}/24", self.entered + 1),
-                    VStack::new((
-                        Text::new(if self.invalid { "Check words/order" } else { hint }, &FONT_6X10),
-                        Text::new(choice, &FONT_10X20),
-                    )),
-                    "L/R: Pick  Both: OK",
-                )
-            }
+            )
+        } else {
+            let (choice, hint) = self.picker.selection(self.entered != 0);
+            Screen::new(
+                format!("Restore {:02}/24", self.entered + 1),
+                [
+                    Line::text(if self.invalid {
+                        "Check words/order"
+                    } else {
+                        hint
+                    }),
+                    Line::prominent(choice),
+                ],
+                "L/R: Pick  Both: OK",
+            )
         }
-        )
     }
 
     pub fn update(&mut self, message: Message) -> Option<AppModel> {

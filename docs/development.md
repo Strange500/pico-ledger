@@ -56,6 +56,29 @@ The workspace has three crates. The [firmware](../src/main.rs) handles hardware 
 
 For a separate firmware build check, run `cargo build --locked -p pico-ledger --release` in the Nix shell. Host tests and cross-builds cover the portable logic and build integration. See the [open hardware checks](../memory/verification.md#open-hardware-checks) for physical validation.
 
+## Change the display
+
+The [UI model](../crates/core/src/ui/state.rs) handles button and device events
+and supplies a [screen description](../crates/core/src/ui/screen.rs) with the
+title, text, emphasis and controls. Edit the descriptions in
+[`ui/screens`](../crates/core/src/ui/screens/) to change what an individual
+screen says.
+
+The [OLED renderer](../crates/core/src/ui/oled.rs) uses `embedded-gui` for text
+and layout, and converts its colors to monochrome. Change this module for the
+128 × 64 layout, fonts or visual effects. It is an optional `oled` feature of
+the portable core. A different renderer can use the same screen descriptions.
+The [display task](../src/tasks/display.rs) owns the SSD1306 and marks a frame as
+ready after flushing it. Keep device approval tied to the frame actually shown
+when adding transitions.
+
+Run the OLED renderer tests on the host without an attached display:
+
+```bash
+cargo test --locked -p pico-ledger-core --features oled \
+  --target x86_64-unknown-linux-gnu
+```
+
 ## Backup and recovery check
 
 Copy the numbered backup words and press **right** on the last page. Verify

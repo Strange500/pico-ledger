@@ -1,7 +1,5 @@
-use buoyant::{match_view, view::prelude::*};
-use embedded_graphics::pixelcolor::BinaryColor;
-
 use crate::signals::{Message, SignerMessage};
+use crate::ui::screen::Screen;
 use crate::ui::screens::{
     home_screen::HomeScreen, init_screen::InitScreen, loading_screen::LoadingScreen,
     pin_screen::PinScreen, restore_screen::RestoreScreen, seed_phrase_screen::SeedPhraseScreen,
@@ -81,18 +79,15 @@ impl AppModel {
         }
     }
 
-    pub fn view(&self) -> impl View<BinaryColor, AppModel> + use<> {
-        match_view!(
-            self,
-            {
-                AppModel::Init(screen) => screen.view(),
-                AppModel::Restore(screen) => screen.view(),
-                AppModel::PasswordCreation(screen) => screen.view(true),
-                AppModel::Loading(screen) => screen.view(),
-                AppModel::SeedPhrase(screen) => screen.view(),
-                AppModel::Home(screen) => screen.view(),
-                AppModel::Lock(screen) => screen.view(false),
-            }
-        )
+    pub fn screen(&self) -> Screen {
+        match self {
+            Self::Init(screen) => screen.screen(),
+            Self::Restore(screen) => screen.screen(),
+            Self::PasswordCreation(screen) => screen.screen(true),
+            Self::Loading(screen) => screen.screen(),
+            Self::SeedPhrase(screen) => screen.screen(),
+            Self::Home(screen) => screen.screen(),
+            Self::Lock(screen) => screen.screen(false),
+        }
     }
 }

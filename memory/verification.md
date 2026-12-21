@@ -64,6 +64,10 @@ whole address between them. Press both buttons to return home. The host suite
 compares device and CLI derivation, including the valid index boundary, and
 verifies that the locked wallet refuses derivation.
 
+The `oled` host feature renders into a monochrome test buffer. It checks that
+a complete address row reaches its final character and that changing screens
+clears the previous frame. Repeat the readability check on the physical OLED.
+
 ## Verify USB signing on a Pico
 
 Follow the [deterministic hardware test in the development guide](../docs/development.md#deterministic-hardware-test-mode). The test build uses public keys and the fixture uses a synthetic previous transaction. Keep funds away from its addresses.

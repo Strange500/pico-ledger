@@ -19,9 +19,7 @@ resource-metrics = ["dep:critical-section"]
 test-mode = ["pico-ledger-core/test-mode"]
 
 [dependencies]
-buoyant = "0.7.1"
-embedded-graphics = "0.8.2"
-pico-ledger-core = { path = "crates/core" }
+pico-ledger-core = { path = "crates/core", features = ["oled"] }
 cortex-m-rt = "0.7"
 critical-section = { version = "1", optional = true }
 

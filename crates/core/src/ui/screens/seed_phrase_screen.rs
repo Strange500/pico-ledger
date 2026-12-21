@@ -1,14 +1,8 @@
-use super::layout::screen;
 use alloc::{format, string::String};
-use buoyant::{
-    layout::HorizontalAlignment,
-    view::{Text, VStack, View},
-};
-use embedded_graphics::mono_font::ascii::FONT_6X10;
-use embedded_graphics::pixelcolor::BinaryColor;
 
 use super::word_picker::{english_word, WordInput, WordPicker};
 use crate::signals::{Message, SignerMessage};
+use crate::ui::screen::{Line, Screen};
 use crate::ui::screens::home_screen::HomeScreen;
 use crate::ui::state::AppModel;
 
@@ -38,7 +32,7 @@ impl SeedPhraseScreen {
         }
     }
 
-    pub fn view(&self) -> impl View<BinaryColor, AppModel> + use<> {
+    pub fn screen(&self) -> Screen {
         let start = self.step * 3;
 
         let [w1, w2, w3] = match self.words.get(start..start + 3) {
@@ -46,7 +40,7 @@ impl SeedPhraseScreen {
             _ => ["", "", ""],
         };
 
-        let (title, [a, b, c], controls) = match &self.state {
+        let (title, rows, controls) = match &self.state {
             BackupState::Reviewing => (
                 format!("Backup {}/8", self.step + 1),
                 [
@@ -101,16 +95,7 @@ impl SeedPhraseScreen {
                 "R: Retry save",
             ),
         };
-        screen(
-            title,
-            VStack::new((
-                Text::new(a, &FONT_6X10),
-                Text::new(b, &FONT_6X10),
-                Text::new(c, &FONT_6X10),
-            ))
-            .with_alignment(HorizontalAlignment::Leading),
-            controls,
-        )
+        Screen::new(title, rows.map(Line::text), controls).left_aligned()
     }
 
     pub fn update(

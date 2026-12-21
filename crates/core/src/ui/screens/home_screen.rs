@@ -1,16 +1,13 @@
-use super::layout::screen;
 use alloc::{format, string::String};
 use bitcoin::Sequence;
-use buoyant::{
-    layout::HorizontalAlignment,
-    view::{Text, VStack, View},
-};
-use embedded_graphics::{mono_font::ascii::FONT_6X10, pixelcolor::BinaryColor};
 
 use crate::{
     psbt::TransactionReview,
     signals::{Effects, Message, SignerMessage},
-    ui::state::AppModel,
+    ui::{
+        screen::{Line, Screen},
+        state::AppModel,
+    },
 };
 
 enum Phase {
@@ -129,7 +126,7 @@ impl HomeScreen {
         )
     }
 
-    pub fn view(&self) -> impl View<BinaryColor, AppModel> + use<> {
+    pub fn screen(&self) -> Screen {
         let rows = match &self.phase {
             Phase::Reviewing { review, page, .. } => review_rows(review, *page),
             Phase::ReceivePending(_) => [
@@ -171,17 +168,7 @@ impl HomeScreen {
             }
         };
         let [title, a, b, c, d, controls] = rows;
-        screen(
-            title,
-            VStack::new((
-                Text::new(a, &FONT_6X10),
-                Text::new(b, &FONT_6X10),
-                Text::new(c, &FONT_6X10),
-                Text::new(d, &FONT_6X10),
-            ))
-            .with_alignment(HorizontalAlignment::Leading),
-            controls,
-        )
+        Screen::new(title, [a, b, c, d].map(Line::text), controls).left_aligned()
     }
 
     pub fn update(&mut self, message: Message, effects: &mut impl Effects) -> Option<AppModel> {
