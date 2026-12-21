@@ -7,15 +7,17 @@ use ssd1306::{prelude::*, I2CDisplayInterface, Ssd1306};
 
 use crate::signals::{DISPLAY_FRAME, DISPLAY_READY, MESSAGE_QUEUE, SIGN_HOLD_FRAME};
 use pico_ledger_core::signals::{Message, PhysicalButton};
-use pico_ledger_core::ui::oled::{self, Animation};
-use pico_ledger_core::ui::screen::Screen;
+use pico_ledger_core::ui::oled::{self, Animation, OledFrame};
+use pico_ledger_core::ui::screen::{Activity, Screen};
 use pico_ledger_core::ui::state::AppModel;
 
-const ANIMATION_FRAME_MS: u64 = 40;
+const ANIMATION_FRAME_MS: u64 = 32;
+const RECEIVE_WAIT_MS: u64 = 120;
 
 struct Playing {
     animation: Animation,
     start: Instant,
+    previous: Option<Screen>,
 }
 
 impl Playing {
@@ -33,50 +35,93 @@ impl Playing {
     }
 }
 
+struct ReceiveWait {
+    screen: Screen,
+    button: Option<PhysicalButton>,
+    show_at: Instant,
+}
+
 struct Presentation {
     screen: Screen,
     playing: Option<Playing>,
+    receive_wait: Option<ReceiveWait>,
 }
 
 impl Presentation {
     fn play(&mut self, animation: Animation, start: Instant) {
-        self.playing = Some(Playing { animation, start });
+        self.playing = Some(Playing {
+            animation,
+            start,
+            previous: None,
+        });
     }
 
     fn update(&mut self, screen: Screen, button: Option<PhysicalButton>) -> bool {
-        if self.screen == screen {
-            return false;
-        }
-        // The receive address can arrive while its loading screen is moving in.
-        // Keep the original direction and start time as the address appears.
-        let continue_paged = button.is_none()
-            && self.screen.paged
-            && screen.paged
-            && self.screen.title == screen.title
-            && self
-                .playing
-                .as_ref()
-                .is_some_and(|p| p.animation.changes_screen());
-        if !continue_paged {
-            let animation = if screen.success_mark {
-                Some(Animation::Success)
-            } else if self.screen.paged && screen.paged && button == Some(PhysicalButton::Left) {
-                Some(Animation::SlideRight)
-            } else if self.screen.paged && screen.paged && button == Some(PhysicalButton::Right) {
-                Some(Animation::SlideLeft)
-            } else if button.is_some() && self.screen.title != screen.title {
-                Some(Animation::Reveal)
-            } else {
-                None
-            };
-            self.playing = animation.map(|animation| Playing {
-                animation,
-                start: Instant::now(),
+        let waiting = self.receive_wait.take();
+        if screen.activity == Activity::Receiving {
+            if let Some(wait) = waiting {
+                self.receive_wait = Some(wait);
+                return false;
+            }
+            if self.screen == screen {
+                return false;
+            }
+            self.receive_wait = Some(ReceiveWait {
+                screen,
+                button,
+                show_at: Instant::now() + Duration::from_millis(RECEIVE_WAIT_MS),
             });
+            self.playing = None;
+            DISPLAY_READY.store(false, Ordering::Release);
+            return true;
         }
-        self.screen = screen;
+
+        if screen == self.screen {
+            return waiting.is_some();
+        }
+        let button = waiting
+            .filter(|wait| screen.paged && screen.title == wait.screen.title)
+            .and_then(|wait| wait.button)
+            .or(button);
+        let animation = select_animation(&self.screen, &screen, button);
+        let previous = core::mem::replace(&mut self.screen, screen);
+        self.playing = animation.map(|animation| Playing {
+            animation,
+            start: Instant::now(),
+            previous: animation.changes_screen().then_some(previous),
+        });
         DISPLAY_READY.store(false, Ordering::Release);
         true
+    }
+
+    fn show_receive_wait(&mut self, now: Instant) {
+        if self
+            .receive_wait
+            .as_ref()
+            .is_some_and(|wait| now >= wait.show_at)
+        {
+            if let Some(wait) = self.receive_wait.take() {
+                self.screen = wait.screen;
+            }
+        }
+    }
+
+    fn paint(&self, frame: &mut OledFrame, now: Instant) -> (Option<Instant>, bool) {
+        let mut next = self.receive_wait.as_ref().map(|wait| wait.show_at);
+        let mut moving = next.is_some();
+        if let Some(playing) = &self.playing {
+            let (animation, elapsed) = playing.frame(now);
+            next = playing.next_frame(elapsed);
+            if let Some(previous) = &playing.previous {
+                oled::draw_transition(frame, previous, &self.screen, animation, elapsed).unwrap();
+                moving = next.is_some();
+            } else {
+                oled::draw_at(frame, &self.screen, Some((animation, elapsed))).unwrap();
+            }
+        } else {
+            oled::draw(frame, &self.screen).unwrap();
+        }
+        (next, moving)
     }
 
     fn stop_hold(&mut self) -> bool {
@@ -108,6 +153,28 @@ impl Presentation {
     }
 }
 
+fn select_animation(
+    previous: &Screen,
+    next: &Screen,
+    button: Option<PhysicalButton>,
+) -> Option<Animation> {
+    if next.success_mark {
+        return Some(Animation::Success);
+    }
+    if previous.activity != Activity::Idle
+        || next.activity != Activity::Idle
+        || previous.success_mark
+    {
+        return None;
+    }
+    match button {
+        Some(PhysicalButton::Left) if previous.paged && next.paged => Some(Animation::SlideRight),
+        Some(PhysicalButton::Right) if previous.paged && next.paged => Some(Animation::SlideLeft),
+        Some(_) if previous.title != next.title => Some(Animation::SlideUp),
+        _ => None,
+    }
+}
+
 fn current_frame(frame: u32) -> bool {
     DISPLAY_READY.load(Ordering::Acquire)
         && frame != 0
@@ -117,10 +184,9 @@ fn current_frame(frame: u32) -> bool {
 
 async fn wait_for_event(wake_at: Option<Instant>) -> Option<Message> {
     match wake_at {
-        Some(at) if Instant::now() >= at => None,
-        Some(at) => match select(Timer::at(at), MESSAGE_QUEUE.receive()).await {
-            Either::First(()) => None,
-            Either::Second(message) => Some(message),
+        Some(at) => match select(MESSAGE_QUEUE.receive(), Timer::at(at)).await {
+            Either::First(message) => Some(message),
+            Either::Second(()) => None,
         },
         None => Some(MESSAGE_QUEUE.receive().await),
     }
@@ -154,32 +220,37 @@ pub async fn display_task(i2c: I2c<'static, I2C0, embassy_rp::i2c::Async>, initi
     let mut presentation = Presentation {
         screen: app.screen(),
         playing: None,
+        receive_wait: None,
     };
+    let mut last_frame = OledFrame::new();
+    let mut next_frame = OledFrame::new();
     let mut redraw = true;
     let mut deadline = inactivity_deadline(&app);
     let mut animation_at = None;
     loop {
         if redraw {
-            let frame = presentation
-                .playing
-                .as_ref()
-                .map(|p| p.frame(Instant::now()));
-            animation_at = presentation
-                .playing
-                .as_ref()
-                .zip(frame)
-                .and_then(|(p, (_, elapsed))| p.next_frame(elapsed));
-            let moving = frame.is_some_and(|(animation, elapsed)| {
-                animation.changes_screen() && elapsed < animation.duration_ms()
-            });
-            let rendered = oled::draw_at(&mut display, &presentation.screen, frame).is_ok()
+            let now = Instant::now();
+            presentation.show_receive_wait(now);
+            let (next, moving) = presentation.paint(&mut next_frame, now);
+            animation_at = next;
+            let rendered = oled::copy_changed(&mut display, &last_frame, &next_frame).is_ok()
                 && display.flush().is_ok();
-            presentation.report_frame(rendered, moving);
-            if !rendered && presentation.stop_hold() {
-                animation_at = Some(Instant::now() + Duration::from_millis(ANIMATION_FRAME_MS));
+            if rendered {
+                core::mem::swap(&mut last_frame, &mut next_frame);
+            } else {
+                // A failed flush may have sent part of a frame. Reset the
+                // driver buffer so the next attempt sends a full image.
+                display.clear_buffer();
+                last_frame.data_mut().fill(0);
+                presentation.stop_hold();
+                animation_at = Some(now + Duration::from_millis(ANIMATION_FRAME_MS));
             }
-            if animation_at.is_none()
-                && !frame.is_some_and(|(animation, _)| animation == Animation::Hold)
+            presentation.report_frame(rendered, moving);
+            if next.is_none()
+                && presentation
+                    .playing
+                    .as_ref()
+                    .is_some_and(|p| p.animation != Animation::Hold)
             {
                 presentation.playing = None;
             }

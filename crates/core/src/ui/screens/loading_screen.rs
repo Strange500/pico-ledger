@@ -9,6 +9,7 @@ use crate::ui::state::AppModel;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoadingReason {
     GeneratingSeedPhrase,
+    RetryGeneration,
     CheckingPassword,
     RestoringWallet,
     RetryRestoreSave,
@@ -27,20 +28,27 @@ impl LoadingScreen {
     pub fn screen(&self) -> Screen {
         let (title, status) = match self.loading_reason {
             LoadingReason::GeneratingSeedPhrase => ("Please wait", "Creating wallet..."),
+            LoadingReason::RetryGeneration => ("Wallet setup", "Could not create"),
             LoadingReason::CheckingPassword => ("Please wait", "Checking code..."),
             LoadingReason::RestoringWallet => ("Please wait", "Saving wallet..."),
             LoadingReason::RetryRestoreSave => ("Wallet storage", "Save failed"),
             LoadingReason::StorageFault => ("Wallet storage", "Storage unavailable"),
         };
-        Screen::new(
+        let screen = Screen::new(
             title,
             [Line::text(status)],
-            if self.loading_reason == LoadingReason::RetryRestoreSave {
-                "R: Retry save"
-            } else {
-                ""
+            match self.loading_reason {
+                LoadingReason::RetryRestoreSave => "R: Retry save",
+                LoadingReason::RetryGeneration => "R: Restart setup",
+                _ => "",
             },
-        )
+        );
+        match self.loading_reason {
+            LoadingReason::GeneratingSeedPhrase
+            | LoadingReason::CheckingPassword
+            | LoadingReason::RestoringWallet => screen.working(),
+            _ => screen,
+        }
     }
 
     pub fn update(
@@ -55,6 +63,15 @@ impl LoadingScreen {
                 } else {
                     None
                 }
+            }
+            Message::SeedPhraseFailed
+                if self.loading_reason == LoadingReason::GeneratingSeedPhrase =>
+            {
+                self.loading_reason = LoadingReason::RetryGeneration;
+                None
+            }
+            Message::Next if self.loading_reason == LoadingReason::RetryGeneration => {
+                Some(AppModel::PasswordCreation(PinScreen::new()))
             }
             Message::PasswordChecked(is_valid) => {
                 if self.loading_reason == LoadingReason::CheckingPassword {

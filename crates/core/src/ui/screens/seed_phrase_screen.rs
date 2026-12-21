@@ -95,7 +95,12 @@ impl SeedPhraseScreen {
                 "R: Retry save",
             ),
         };
-        Screen::new(title, rows.map(Line::text), controls).left_aligned()
+        let screen = Screen::new(title, rows.map(Line::text), controls).left_aligned();
+        match self.state {
+            BackupState::Reviewing => screen.paged(),
+            BackupState::Saving => screen.working(),
+            _ => screen,
+        }
     }
 
     pub fn update(

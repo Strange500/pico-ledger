@@ -178,9 +178,9 @@ impl HomeScreen {
             Phase::Reviewing { review, page, .. } if *page == review.outputs.len() => {
                 screen.hold_to_sign()
             }
-            Phase::Reviewing { .. } | Phase::ReceivePending(_) | Phase::ReceiveAddress { .. } => {
-                screen.paged()
-            }
+            Phase::ReceivePending(_) => screen.receiving(),
+            Phase::Signing(_) | Phase::Exporting(_) => screen.working(),
+            Phase::Reviewing { .. } | Phase::ReceiveAddress { .. } => screen.paged(),
             _ => screen,
         }
     }

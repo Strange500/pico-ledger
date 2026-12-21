@@ -3,13 +3,18 @@
 
 use embedded_graphics::{
     draw_target::DrawTarget,
+    framebuffer::Framebuffer,
     geometry::Point,
     mono_font::{
         ascii::{FONT_10X20, FONT_5X8, FONT_6X10},
         MonoFont, MonoTextStyle,
     },
-    pixelcolor::{BinaryColor, Rgb565, RgbColor},
+    pixelcolor::{
+        raw::{LittleEndian, RawU1},
+        BinaryColor, Rgb565, RgbColor,
+    },
     text::{Alignment, Baseline, Text, TextStyleBuilder},
+    Pixel,
 };
 use embedded_gui::{
     adapter::DrawTargetColorExt,
@@ -17,7 +22,7 @@ use embedded_gui::{
     render::{RenderCtx, StrokeStyle},
 };
 
-use super::screen::{Screen, SIGN_HOLD_MS};
+use super::screen::{Activity, Screen, SIGN_HOLD_MS};
 
 const WIDTH: u32 = 128;
 const HEIGHT: u32 = 64;
@@ -32,7 +37,7 @@ const TITLE_LEFT: i32 = 46;
 pub enum Animation {
     SlideLeft,
     SlideRight,
-    Reveal,
+    SlideUp,
     Hold,
     Success,
 }
@@ -40,15 +45,46 @@ pub enum Animation {
 impl Animation {
     pub fn duration_ms(self) -> u64 {
         match self {
-            Self::SlideLeft | Self::SlideRight | Self::Reveal => 160,
+            Self::SlideLeft | Self::SlideRight | Self::SlideUp => 224,
             Self::Hold => SIGN_HOLD_MS,
             Self::Success => 400,
         }
     }
 
     pub fn changes_screen(self) -> bool {
-        matches!(self, Self::SlideLeft | Self::SlideRight | Self::Reveal)
+        matches!(self, Self::SlideLeft | Self::SlideRight | Self::SlideUp)
     }
+}
+
+pub type OledFrame = Framebuffer<BinaryColor, RawU1, LittleEndian, 128, 64, 1024>;
+
+// Keep unchanged pixels out of the SSD1306 driver's dirty rectangle. In
+// particular, the hold meter then only transfers the rows of the footer.
+pub fn copy_changed<D: DrawTarget<Color = BinaryColor>>(
+    target: &mut D,
+    before: &OledFrame,
+    after: &OledFrame,
+) -> Result<(), D::Error> {
+    let changes = before.data().iter().zip(after.data()).enumerate();
+    target.draw_iter(changes.flat_map(|(index, (&old, &new))| {
+        let mut changed = old ^ new;
+        core::iter::from_fn(move || {
+            if changed == 0 {
+                return None;
+            }
+            let bit = changed.leading_zeros();
+            let mask = 0x80 >> bit;
+            changed &= !mask;
+            let x = (index as u32 * 8) % WIDTH + bit;
+            let y = (index as u32 * 8) / WIDTH;
+            let color = if new & mask == 0 {
+                BinaryColor::Off
+            } else {
+                BinaryColor::On
+            };
+            Some(Pixel(Point::new(x as i32, y as i32), color))
+        })
+    }))
 }
 
 /// Draw a complete frame into the supplied buffer. The driver owns flushing it.
@@ -65,9 +101,52 @@ pub fn draw_at<D: DrawTarget<Color = BinaryColor>>(
     screen: &Screen,
     frame: Option<(Animation, u64)>,
 ) -> Result<(), D::Error> {
+    draw_frame(target, screen, frame, None)
+}
+
+/// Draw the outgoing and incoming content in the same viewport.
+pub fn draw_transition<D: DrawTarget<Color = BinaryColor>>(
+    target: &mut D,
+    previous: &Screen,
+    screen: &Screen,
+    animation: Animation,
+    elapsed_ms: u64,
+) -> Result<(), D::Error> {
+    let extent = match animation {
+        Animation::SlideLeft => Point::new(WIDTH as i32, 0),
+        Animation::SlideRight => Point::new(-(WIDTH as i32), 0),
+        Animation::SlideUp => Point::new(0, BODY_HEIGHT as i32),
+        _ => return draw_at(target, screen, Some((animation, elapsed_ms))),
+    };
+    let duration = animation.duration_ms();
+    if elapsed_ms >= duration {
+        return draw(target, screen);
+    }
+    let elapsed = elapsed_ms as i32;
+    let duration = duration as i32;
+    // Blend linear and smoothstep progress so movement starts gently and
+    // still advances at the first visible frame on a 128 × 64 panel.
+    let smooth = elapsed * elapsed * (3 * duration - 2 * elapsed) / (duration * duration);
+    let travelled = extent * (elapsed + smooth) / (2 * duration);
+    draw_frame(target, screen, None, Some((previous, extent, travelled)))
+}
+
+fn draw_frame<D: DrawTarget<Color = BinaryColor>>(
+    target: &mut D,
+    screen: &Screen,
+    frame: Option<(Animation, u64)>,
+    transition: Option<(&Screen, Point, Point)>,
+) -> Result<(), D::Error> {
     target.clear(BinaryColor::Off)?;
     let mut target = target.color_converted::<Rgb565>();
     let mut ctx = RenderCtx::new(&mut target, Rect::new(0, 0, WIDTH, HEIGHT));
+    let chrome = transition.map_or(screen, |(previous, extent, travelled)| {
+        if 2 * (travelled.x.abs() + travelled.y.abs()) < extent.x.abs() + extent.y.abs() {
+            previous
+        } else {
+            screen
+        }
+    });
     ctx.fill_rect(Rect::new(0, 0, WIDTH, HEADER_HEIGHT), Rgb565::WHITE)?;
     ctx.fill_rect(Rect::new(0, CONTROLS_TOP, WIDTH, 1), Rgb565::WHITE)?;
     let brand = if cfg!(feature = "test-mode") {
@@ -86,21 +165,28 @@ pub fn draw_at<D: DrawTarget<Color = BinaryColor>>(
     draw_label(
         &mut ctx,
         Rect::new(TITLE_LEFT, 0, 78, HEADER_HEIGHT),
-        &screen.title,
+        &chrome.title,
         Rgb565::BLACK,
         Alignment::Left,
         false,
     )?;
 
-    draw_body(&mut ctx, screen, frame)?;
-    draw_controls(&mut ctx, screen, frame)
+    if let Some((previous, extent, travelled)) = transition {
+        draw_body(&mut ctx, previous, None, -travelled)?;
+        draw_body(&mut ctx, screen, None, extent - travelled)?;
+    } else {
+        draw_body(&mut ctx, screen, frame, Point::zero())?;
+    }
+    draw_controls(&mut ctx, chrome, frame)
 }
 
 fn draw_body<D: DrawTarget<Color = Rgb565>>(
     ctx: &mut RenderCtx<'_, D>,
     screen: &Screen,
     frame: Option<(Animation, u64)>,
+    offset: Point,
 ) -> Result<(), D::Error> {
+    let viewport = Rect::new(0, HEADER_HEIGHT as i32, WIDTH, BODY_HEIGHT);
     let (body_top, available_height) = if screen.success_mark {
         let duration = Animation::Success.duration_ms();
         let elapsed_ms = frame
@@ -111,29 +197,29 @@ fn draw_body<D: DrawTarget<Color = Rgb565>>(
     } else {
         (HEADER_HEIGHT, BODY_HEIGHT)
     };
-    let body = Rect::new(0, body_top as i32, WIDTH, available_height);
-    ctx.set_clip(body);
-    let mut offset = 0;
-    if let Some((animation, elapsed_ms)) = frame {
-        let duration = animation.duration_ms();
-        let elapsed = elapsed_ms.min(duration);
-        match animation {
-            Animation::SlideLeft | Animation::SlideRight => {
-                let remaining = duration - elapsed;
-                let distance = (24 * remaining * remaining / (duration * duration)) as i32;
-                offset = if animation == Animation::SlideLeft {
-                    distance
-                } else {
-                    -distance
-                };
-            }
-            Animation::Reveal => {
-                let height = (u64::from(available_height) * elapsed / duration) as u32;
-                ctx.set_clip(Rect::new(0, body.y, WIDTH, height));
-            }
-            _ => {}
+    if screen.activity != Activity::Idle {
+        ctx.set_clip(viewport);
+        draw_label(
+            ctx,
+            Rect::new(SIDE_MARGIN, 19, TEXT_WIDTH, 14),
+            screen.lines[0]
+                .as_ref()
+                .map_or("", |line| line.text.as_ref()),
+            Rgb565::WHITE,
+            Alignment::Center,
+            false,
+        )?;
+        for x in [55, 62, 69] {
+            ctx.fill_rect(Rect::new(x, 39, 3, 3), Rgb565::WHITE)?;
         }
+        return Ok(());
     }
+    ctx.set_clip(viewport.intersection(Rect::new(
+        offset.x,
+        body_top as i32 + offset.y,
+        WIDTH,
+        available_height,
+    )));
     let rows = screen
         .lines
         .iter()
@@ -159,7 +245,12 @@ fn draw_body<D: DrawTarget<Color = Rgb565>>(
         let height = line_height(prominent);
         draw_label(
             ctx,
-            Rect::new(SIDE_MARGIN + offset, top as i32, TEXT_WIDTH, height),
+            Rect::new(
+                SIDE_MARGIN + offset.x,
+                top as i32 + offset.y,
+                TEXT_WIDTH,
+                height,
+            ),
             &line.text,
             Rgb565::WHITE,
             align,
@@ -178,9 +269,14 @@ fn draw_controls<D: DrawTarget<Color = Rgb565>>(
 ) -> Result<(), D::Error> {
     let bounds = Rect::new(SIDE_MARGIN, CONTROLS_TOP + 1, TEXT_WIDTH, 11);
     ctx.set_clip(bounds);
+    let caption = if screen.hold_to_sign {
+        Rect::new(bounds.x, bounds.y, bounds.w, 8)
+    } else {
+        bounds
+    };
     draw_label(
         ctx,
-        bounds,
+        caption,
         &screen.controls,
         Rgb565::WHITE,
         Alignment::Center,
@@ -189,17 +285,7 @@ fn draw_controls<D: DrawTarget<Color = Rgb565>>(
     if let Some((Animation::Hold, elapsed_ms)) = frame.filter(|_| screen.hold_to_sign) {
         let filled = (u64::from(TEXT_WIDTH) * elapsed_ms.min(SIGN_HOLD_MS) / SIGN_HOLD_MS) as u32;
         if filled != 0 {
-            let progress = Rect::new(bounds.x, bounds.y, filled, bounds.h);
-            ctx.fill_rect(progress, Rgb565::WHITE)?;
-            ctx.set_clip(progress);
-            draw_label(
-                ctx,
-                bounds,
-                &screen.controls,
-                Rgb565::BLACK,
-                Alignment::Center,
-                false,
-            )?;
+            ctx.fill_rect(Rect::new(bounds.x, 62, filled, 2), Rgb565::WHITE)?;
         }
     }
     Ok(())
@@ -244,7 +330,11 @@ fn draw_label<D: DrawTarget<Color = Rgb565>>(
     align: Alignment,
     prominent: bool,
 ) -> Result<(), D::Error> {
-    let font = fitting_font(text, bounds.w, prominent);
+    let font = if bounds.h < 10 {
+        &FONT_5X8
+    } else {
+        fitting_font(text, bounds.w, prominent)
+    };
     let x = bounds.x
         + match align {
             Alignment::Left => 0,
@@ -306,6 +396,53 @@ mod tests {
     };
 
     type Frame = Framebuffer<BinaryColor, RawU1, LittleEndian, 128, 64, 1024>;
+
+    #[test]
+    fn slides_start_and_end_on_complete_pages() {
+        let earlier = Screen::new("Earlier", [Line::text("First page")], "R: Next");
+        let later = Screen::new("Later", [Line::text("Second page")], "L: Back");
+        let mut start = Frame::new();
+        let mut end = Frame::new();
+        let mut actual = Frame::new();
+        draw(&mut start, &earlier).unwrap();
+        draw(&mut end, &later).unwrap();
+
+        for animation in [
+            Animation::SlideLeft,
+            Animation::SlideRight,
+            Animation::SlideUp,
+        ] {
+            draw_transition(&mut actual, &earlier, &later, animation, 0).unwrap();
+            assert_eq!(actual, start);
+            draw_transition(
+                &mut actual,
+                &earlier,
+                &later,
+                animation,
+                animation.duration_ms(),
+            )
+            .unwrap();
+            assert_eq!(actual, end);
+        }
+    }
+
+    #[test]
+    fn copying_changed_pixels_matches_a_full_render() {
+        let screen = Screen::new("Sign", [Line::text("Total 9 sat")], "Hold both").hold_to_sign();
+        let mut before = OledFrame::new();
+        let mut after = OledFrame::new();
+        let mut display = OledFrame::new();
+        draw(&mut before, &screen).unwrap();
+        copy_changed(&mut display, &OledFrame::new(), &before).unwrap();
+        assert_eq!(display, before);
+
+        draw_at(&mut after, &screen, Some((Animation::Hold, 451))).unwrap();
+        copy_changed(&mut display, &before, &after).unwrap();
+        assert_eq!(display, after);
+        assert_eq!(&after.data()[..62 * 16], &before.data()[..62 * 16]);
+        copy_changed(&mut display, &after, &before).unwrap();
+        assert_eq!(display, before);
+    }
 
     #[test]
     fn body_text_stays_inside_its_row() {

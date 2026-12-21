@@ -100,7 +100,8 @@ output filename on each attempt and keep an eye on the OLED.
 | Disconnect and reconnect | During a benign send or receive operation, unplug the USB data cable. After reconnect, identify the protocol port and retry. Record whether the interruption also power-cycled the board. To test a live session reset, use the close-CLI case with the Pico powered. |
 | Expire review | Wait at least two minutes after the last button press. The device locks and the request yields no signed file. Unlocking and retrying requires a new review. |
 | Expire unlocked Home | Leave Home idle for at least one minute. Device locks. Check that the ordinary status/serial workflow remains usable after unlocking. |
-| Navigate and hold a button | Check that pages slide in the direction of navigation and that the final review screen reveals its content. One held press produces one action. Check legibility after each transition, including address wrapping. |
+| Navigate and hold a button | Check that the previous and current page slide together and that the final review screen slides in vertically. One held press produces one action. Check legibility after each transition, including address wrapping. |
+| Receive and work in progress | Quick requests scroll directly to the new receive index. Longer requests show a steady “Deriving address…” status until the result is available. |
 
 If you cannot reliably interrupt a payload transfer or reply on the bench,
 mark that timing point pending and record the interruption case you did reach.

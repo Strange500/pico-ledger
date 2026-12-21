@@ -2,6 +2,13 @@ use alloc::borrow::Cow;
 
 pub const SIGN_HOLD_MS: u64 = 900;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    Idle,
+    Working,
+    Receiving,
+}
+
 /// Content and emphasis for one UI screen, independent of fonts and pixels.
 #[derive(PartialEq, Eq)]
 pub struct Screen {
@@ -12,6 +19,7 @@ pub struct Screen {
     pub success_mark: bool,
     pub paged: bool,
     pub hold_to_sign: bool,
+    pub activity: Activity,
 }
 
 #[derive(PartialEq, Eq)]
@@ -52,6 +60,7 @@ impl Screen {
             success_mark: false,
             paged: false,
             hold_to_sign: false,
+            activity: Activity::Idle,
         }
     }
 
@@ -72,6 +81,16 @@ impl Screen {
 
     pub fn hold_to_sign(mut self) -> Self {
         self.hold_to_sign = true;
+        self
+    }
+
+    pub fn working(mut self) -> Self {
+        self.activity = Activity::Working;
+        self
+    }
+
+    pub fn receiving(mut self) -> Self {
+        self.activity = Activity::Receiving;
         self
     }
 }

@@ -17,7 +17,7 @@ use pico_ledger_core::{
     signals::{CommandQueueFull, Effects, Message, SignerMessage},
     ui::{
         oled::{self, Animation},
-        screen::SIGN_HOLD_MS,
+        screen::{Screen, SIGN_HOLD_MS},
         screens::{
             home_screen::HomeScreen,
             init_screen::InitScreen,
@@ -31,7 +31,11 @@ use pico_ledger_core::{
 
 const RECIPIENT: &str = "tb1qwnf2mr9y246q5ttkjyy5y302era3frexsn7s26";
 const CHANGE: &str = "tb1qmkeqzr4mxnhpzayzwgxllg6jjs5w5ej0kyhwnp";
-type AnimationFrame = Option<(Animation, u64)>;
+enum Capture<'a> {
+    Still,
+    Animated(Animation, u64),
+    Transition(&'a Screen, Animation, u64),
+}
 type Frame = Framebuffer<BinaryColor, RawU1, LittleEndian, 128, 64, 1024>;
 
 struct TestEffects;
@@ -42,9 +46,19 @@ impl Effects for TestEffects {
     }
 }
 
-fn bitmap(app: &AppModel, animation: AnimationFrame) -> Vec<u8> {
+fn bitmap(app: &AppModel, capture: Capture) -> Vec<u8> {
     let mut frame = Frame::new();
-    oled::draw_at(&mut frame, &app.screen(), animation).unwrap();
+    let screen = app.screen();
+    match capture {
+        Capture::Still => oled::draw(&mut frame, &screen),
+        Capture::Animated(animation, elapsed) => {
+            oled::draw_at(&mut frame, &screen, Some((animation, elapsed)))
+        }
+        Capture::Transition(previous, animation, elapsed) => {
+            oled::draw_transition(&mut frame, previous, &screen, animation, elapsed)
+        }
+    }
+    .unwrap();
 
     // PBM uses the most significant bit for the leftmost pixel and 1 for
     // black. The snapshot shows lit OLED pixels as white.
@@ -62,17 +76,17 @@ fn bitmap(app: &AppModel, animation: AnimationFrame) -> Vec<u8> {
     bytes
 }
 
-fn for_each_screen(mut check: impl FnMut(&str, &AppModel, AnimationFrame)) {
+fn for_each_screen(mut check: impl FnMut(&str, &AppModel, Capture<'_>)) {
     let mut effects = TestEffects;
     let mut app = AppModel::Init(InitScreen::new());
-    check("welcome", &app, None);
+    check("welcome", &app, Capture::Still);
     check(
         "unlock-error",
         &AppModel::Lock(PinScreen::with_error()),
-        None,
+        Capture::Still,
     );
     app.update(Message::Next, &mut effects);
-    check("set-code", &app, None);
+    check("set-code", &app, Capture::Still);
 
     // The test build has distinct branding and setup copy. The rest of the
     // screen layouts are exercised in the regular build.
@@ -82,25 +96,26 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, AnimationFrame)) {
 
     let mut app = AppModel::Init(InitScreen::new());
     app.update(Message::Back, &mut effects);
-    check("restore", &app, None);
+    check("restore", &app, Capture::Still);
 
     let mut words = ["abandon"; 24];
     words[23] = "art";
     let mut app = AppModel::SeedPhrase(SeedPhraseScreen::new(words));
-    check("backup", &app, None);
+    check("backup", &app, Capture::Still);
     for _ in 0..8 {
         app.update(Message::Next, &mut effects);
     }
-    check("backup-check", &app, None);
+    check("backup-check", &app, Capture::Still);
     check(
         "storage-unavailable",
         &AppModel::Loading(LoadingScreen::new(LoadingReason::StorageFault)),
-        None,
+        Capture::Still,
     );
 
     let mut app = AppModel::Home(HomeScreen::new());
-    check("home", &app, None);
+    check("home", &app, Capture::Still);
     app.update(Message::Next, &mut effects);
+    check("receive-wait", &app, Capture::Still);
     app.update(
         Message::ReceiveAddress {
             index: 0,
@@ -108,10 +123,10 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, AnimationFrame)) {
         },
         &mut effects,
     );
-    check("receive", &app, None);
+    check("receive", &app, Capture::Still);
     app.update(Message::Select, &mut effects);
     app.update(Message::DescriptorReview { request_id: 1 }, &mut effects);
-    check("descriptor", &app, None);
+    check("descriptor", &app, Capture::Still);
     app.update(Message::Back, &mut effects);
     app.update(
         Message::PsbtReview {
@@ -141,37 +156,56 @@ fn for_each_screen(mut check: impl FnMut(&str, &AppModel, AnimationFrame)) {
         },
         &mut effects,
     );
-    check("review-recipient", &app, None);
+    check("review-recipient", &app, Capture::Still);
+    let recipient = app.screen();
     app.update(Message::Next, &mut effects);
-    check("review-change", &app, None);
-    check("review-slide-left", &app, Some((Animation::SlideLeft, 40)));
+    check("review-change", &app, Capture::Still);
+    let change = app.screen();
+    check(
+        "review-slide-left",
+        &app,
+        Capture::Transition(&recipient, Animation::SlideLeft, 96),
+    );
     app.update(Message::Back, &mut effects);
     check(
         "review-slide-right",
         &app,
-        Some((Animation::SlideRight, 40)),
+        Capture::Transition(&change, Animation::SlideRight, 96),
     );
     app.update(Message::Next, &mut effects);
     app.update(Message::Next, &mut effects);
-    check("review-confirm", &app, None);
-    check("review-reveal", &app, Some((Animation::Reveal, 120)));
+    check("review-confirm", &app, Capture::Still);
+    check(
+        "review-slide-up",
+        &app,
+        Capture::Transition(&change, Animation::SlideUp, 128),
+    );
     check(
         "review-hold-mid",
         &app,
-        Some((Animation::Hold, SIGN_HOLD_MS / 2)),
+        Capture::Animated(Animation::Hold, SIGN_HOLD_MS / 2),
     );
     check(
         "review-hold-full",
         &app,
-        Some((Animation::Hold, SIGN_HOLD_MS)),
+        Capture::Animated(Animation::Hold, SIGN_HOLD_MS),
     );
     app.update(Message::ConfirmSignHold, &mut effects);
     assert!(!app.screen().success_mark);
+    check("signing-wait", &app, Capture::Still);
     app.update(Message::PsbtSigned { request_id: 2 }, &mut effects);
     assert!(app.screen().success_mark);
-    check("signed-start", &app, Some((Animation::Success, 0)));
-    check("signed-mid", &app, Some((Animation::Success, 200)));
-    check("signed", &app, None);
+    check(
+        "signed-start",
+        &app,
+        Capture::Animated(Animation::Success, 0),
+    );
+    check(
+        "signed-mid",
+        &app,
+        Capture::Animated(Animation::Success, 200),
+    );
+    check("signed", &app, Capture::Still);
     app.update(Message::Next, &mut effects);
     assert_eq!(app.screen().title, "Testnet");
     assert!(!app.screen().success_mark);

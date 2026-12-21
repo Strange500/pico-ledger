@@ -9,6 +9,7 @@ use crate::wallet::RecoveryPhrase;
 pub enum Message {
     Next,
     SeedPhraseGenerated([&'static str; 24]),
+    SeedPhraseFailed,
     WalletSaved(bool),
     RestoreRejected,
     Back,

@@ -14,6 +14,16 @@ use alloc::{vec, vec::Vec};
 const PASSWORD: [&str; 8] = ["1", "2", "3", "4", "5", "6", "7", "8"];
 const WRONG: [&str; 8] = ["8"; 8];
 
+#[test]
+fn wallet_creation_failure_leaves_the_waiting_screen_and_offers_retry() {
+    let mut effects = Recorder::default();
+    let mut app = AppModel::Loading(LoadingScreen::new(LoadingReason::GeneratingSeedPhrase));
+    app.update(Message::SeedPhraseFailed, &mut effects);
+    assert_eq!(app.screen().controls, "R: Restart setup");
+    app.update(Message::Next, &mut effects);
+    assert!(matches!(app, AppModel::PasswordCreation(_)));
+}
+
 #[derive(Default)]
 struct Recorder {
     commands: Vec<SignerMessage>,
