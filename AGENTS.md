@@ -23,3 +23,22 @@ Demande à l'agent review de relire les changements importants.
 
 Pour des modifications parallèles, utilise des Git worktrees distincts.
 Dans le compte rendu, indique quels agents ont participé et leurs conclusions.
+
+## Choix des modèles et délégation
+
+Avant de déléguer, évalue la complexité de la tâche.
+
+- Pour une recherche ou un résumé simple, privilégie un modèle rapide
+  avec un effort faible, si disponible.
+- Pour le développement et les tests courants, utilise le modèle
+  principal avec un effort moyen.
+- Pour une analyse complexe, une revue de sécurité ou un débogage
+  difficile, utilise un modèle adapté et un effort élevé si disponible.
+
+Réutilise les agents existants et adapte leur modèle ou leur effort
+lorsqu'ils sont au repos. Utilise uniquement les modèles disponibles
+auprès des fournisseurs déjà configurés.
+
+Dans le résultat, indique les agents utilisés, leurs modèles et leurs
+efforts de raisonnement. Si un changement de modèle échoue, indique-le
+et poursuis avec le modèle disponible.
