@@ -110,6 +110,7 @@ Ponytail audit of the tree merged at `1abc02c`. Keep these checks with the relev
 
 - On a powered Pico, verify that closing and reopening the serial port after an interrupted transfer or abandoned approval allows a fresh request and clears the old approval.
 - The CLI regression test checks that an existing output remains intact. The UI regression test checks that a cancelled approval cannot be confirmed and an older cancellation does not affect a newer request.
+- The `review_queue` host diagnostic injects a full signer queue when the UI rejects a PSBT or descriptor. It does not show whether saturation is reachable on the Pico or test USB recovery. Replace it with a delivery contract test if retry handling is added.
 
 ## Regression coverage from the audit
 
