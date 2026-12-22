@@ -1,3 +1,4 @@
+use bitcoin::Network;
 use pico_ledger_core::{
     psbt::MAX_PSBT_BYTES,
     transport::{Header, Kind, HEADER_LEN},
@@ -20,10 +21,10 @@ fn usage(program: &str) {
     eprintln!("  {program} --port <serial-port> ping");
     eprintln!("  {program} --port <serial-port> export-descriptor <wallet.desc>");
     eprintln!("  {program} --port <serial-port> sign <input.psbt> [output.psbt]");
-    eprintln!("  {program} address <wallet.desc> <chain> <index>");
+    eprintln!("  {program} address <wallet.desc> <chain> <index> [--network testnet|regtest]");
     eprintln!("  {program} test-fixture <output-directory> [--stress]");
     eprintln!("  {program} make-psbt <wallet.desc> <previous-tx.hex> <vout> <input-index>");
-    eprintln!("    <recipient> <amount-sat> <fee-sat> <change-index> <output.psbt>");
+    eprintln!("    <recipient> <amount-sat> <fee-sat> <change-index> <output.psbt> [--network testnet|regtest]");
 }
 
 fn write_new(path: impl AsRef<Path>, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
@@ -104,6 +105,23 @@ fn read_response(
     Ok((response, response_payload))
 }
 
+// This option affects host-side encoding and validation, not device mode.
+fn command_network(
+    args: &[String],
+    positional_len: usize,
+) -> Result<Network, Box<dyn std::error::Error>> {
+    match args.get(positional_len..) {
+        Some([]) => Ok(Network::Testnet),
+        Some([flag, network]) if flag == "--network" && network == "testnet" => {
+            Ok(Network::Testnet)
+        }
+        Some([flag, network]) if flag == "--network" && network == "regtest" => {
+            Ok(Network::Regtest)
+        }
+        _ => Err("Expected --network testnet or --network regtest".into()),
+    }
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
     if args.len() == 2 && args[1] == "--version" {
@@ -174,25 +192,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if args.get(1).is_some_and(|command| command == "address") {
-        if args.len() != 5 {
+        if args.len() < 5 {
             usage(&args[0]);
             return Err("Invalid address arguments".into());
         }
+        let network = command_network(&args, 5)?;
         let descriptor = fs::read_to_string(&args[2])?;
         println!(
             "{}",
-            psbt_builder::address(&descriptor, args[3].parse()?, args[4].parse()?)?
+            psbt_builder::address(&descriptor, args[3].parse()?, args[4].parse()?, network)?
         );
         return Ok(());
     }
     if args.get(1).is_some_and(|command| command == "make-psbt") {
-        if args.len() != 11 {
+        if args.len() < 11 {
             usage(&args[0]);
             return Err("Invalid make-psbt arguments".into());
         }
+        let network = command_network(&args, 11)?;
         let descriptor = fs::read_to_string(&args[2])?;
         let previous_transaction_hex = fs::read_to_string(&args[3])?;
         let psbt = psbt_builder::build(&psbt_builder::BuildRequest {
+            network,
             descriptor: &descriptor,
             previous_transaction_hex: &previous_transaction_hex,
             vout: args[4].parse()?,
@@ -270,6 +291,19 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_option_defaults_to_testnet_and_rejects_invalid_values() {
+        let parse = |values: &[&str]| {
+            command_network(&values.iter().map(|s| s.to_string()).collect::<Vec<_>>(), 0)
+        };
+        assert_eq!(parse(&[]).unwrap(), Network::Testnet);
+        assert_eq!(parse(&["--network", "testnet"]).unwrap(), Network::Testnet);
+        assert_eq!(parse(&["--network", "regtest"]).unwrap(), Network::Regtest);
+        assert!(parse(&["--network", "bitcoin"]).is_err());
+        assert!(parse(&["--network"]).is_err());
+        assert!(parse(&["--network", "regtest", "extra"]).is_err());
+    }
 
     #[test]
     fn refuses_to_replace_an_existing_output() {
