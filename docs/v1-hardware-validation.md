@@ -204,7 +204,8 @@ and [mempool RPCs](https://github.com/bitcoin/bitcoin/blob/v29.0/src/rpc/mempool
    The stress fixture has eight inputs, seven recipients at 100,000 sat each,
    99,000 sat verified change, and a 1,000 sat fee. Its input file is within
    seven bytes of the byte budget after reserving space for signatures. Check
-   all nine review pages, then approve and capture the measurements.
+   each amount and address, the fee, any notices, and the final total, then
+   approve and capture the measurements.
 3. Repeat with refusal and with a host session closed during review. Reboot and
    repeat allowance and rejection to check consistent results. Record separate
    measurements for initialization, unlock and recovery on the standard

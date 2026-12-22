@@ -131,10 +131,13 @@ class Harness:
 
         self.send(b"T")
         recipient = self.expected("review-recipient", home.number)
-        change = self.move(b"R", "review-change", recipient)
-        recipient = self.move(b"L", "review-recipient", change)
-        change = self.move(b"R", "review-change", recipient)
-        confirm = self.move(b"R", "review-confirm", change)
+        address = self.move(b"R", "review-recipient-address", recipient)
+        page = self.move(b"L", "review-recipient", address)
+        for name in ("review-recipient-address", "review-change", "review-change-address",
+                     "review-fee", "review-notices", "review-confirm"):
+            page = self.move(b"R", name, page)
+        notices = self.move(b"L", "review-notices", page)
+        confirm = self.move(b"R", "review-confirm", notices)
 
         self.send(b"H")
         partial = self.wait(

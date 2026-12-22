@@ -5,8 +5,9 @@
 A computer prepares the transaction. Pico Ledger shows the destination, amount, and network fee on its own screen. The user reviews those details and holds both buttons to approve. The signing keys stay on the device.
 
 <p align="center">
-  <img src="docs/images/oled-review.png" width="390" alt="Pico Ledger OLED showing a test payment of 90,000 sat and the full recipient address">
-  <img src="docs/images/oled-confirm.png" width="390" alt="Pico Ledger OLED showing a test payment total of 90,000 sat, a 1,000 sat network fee, and the two-button signing prompt">
+  <img src="docs/images/oled-amount.png" width="250" alt="Pico Ledger OLED showing the recipient amount of 90,000 sat">
+  <img src="docs/images/oled-review.png" width="250" alt="Pico Ledger OLED showing the full testnet recipient address in six groups">
+  <img src="docs/images/oled-confirm.png" width="250" alt="Pico Ledger OLED showing a test payment total of 90,000 sat, a 1,000 sat network fee, and the two-button signing prompt">
 </p>
 
 *Actual 128 × 64 OLED screens rendered from the firmware using a sample transaction.*
@@ -22,7 +23,7 @@ A computer prepares the transaction. Pico Ledger shows the destination, amount, 
 
 **Embedded Rust · Embassy · Raspberry Pi Pico 2 W**
 
-- **A small interface for a small screen.** Each transaction output gets its own screen, and the final screen puts the total and fee next to the approval prompt.
+- **A small interface for a small screen.** Each output gets a large, grouped amount and a separate page for the full address. The final page puts the payment total and fee next to the approval prompt.
 - **Firmware and host tools share the same checks.** The USB command-line tool checks the transaction format before writing a file. The device validates the transaction and waits for physical approval before signing.
 - **Core logic runs on a desktop.** Automated tests cover wallet setup, transaction validation, signature verification, and approval without requiring a Pico.
 

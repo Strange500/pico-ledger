@@ -23,7 +23,8 @@ def main():
         output = [*client, "sign", source, signed]
         with subprocess.Popen(output) as request:
             try:
-                input("On the final review screen, release either button early. Then press Enter here. ")
+                print("Review the amount and complete address for the recipient and change, then the fee and any notices.")
+                input("On the final screen, start holding both buttons and release one early. Then press Enter here. ")
                 if request.poll() is not None or signed.exists():
                     raise RuntimeError("The signing request ended during the early-release check")
                 print("PASS early release left the request pending")

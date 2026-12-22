@@ -1,14 +1,14 @@
 use alloc::{format, string::String};
-use bitcoin::Sequence;
 
 use crate::{
-    psbt::TransactionReview,
     signals::{Effects, Message, SignerMessage},
     ui::{
         screen::{Line, Screen},
         state::AppModel,
     },
 };
+
+use super::psbt_review::{unavailable_screen, PsbtReview};
 
 enum Phase {
     Idle(&'static str),
@@ -19,8 +19,7 @@ enum Phase {
     },
     Reviewing {
         request_id: u32,
-        review: TransactionReview,
-        page: usize,
+        review: Option<PsbtReview>,
     },
     Signing(u32),
     Signed,
@@ -32,66 +31,6 @@ const LAST_RECEIVE_INDEX: u32 = (1 << 31) - 1;
 
 pub struct HomeScreen {
     phase: Phase,
-}
-
-fn timing_and_replacement(review: &TransactionReview) -> &'static str {
-    let sequences = || {
-        review
-            .sequences
-            .iter()
-            .copied()
-            .map(Sequence::from_consensus)
-    };
-    let absolute_lock =
-        review.lock_time != 0 && sequences().any(|sequence| sequence.enables_absolute_lock_time());
-    let relative_lock = review.version >= 2
-        && sequences().any(|sequence| {
-            sequence.is_relative_lock_time() && sequence.to_consensus_u32() & 0xffff != 0
-        });
-    let replacement = sequences().any(|sequence| sequence.is_rbf());
-    match (absolute_lock || relative_lock, replacement) {
-        (true, true) => "Lock + replacement",
-        (true, false) => "Time lock set",
-        (false, true) => "Signals replacement",
-        (false, false) => "",
-    }
-}
-
-fn review_rows(review: &TransactionReview, page: usize) -> [String; 6] {
-    let count = review.outputs.len();
-    let mut rows = core::array::from_fn(|_| String::new());
-    let footer = if page == 0 {
-        "L:Cancel  R:Next"
-    } else {
-        "L:Back  R:Next"
-    };
-    rows[5] = footer.into();
-    if let Some(output) = review.outputs.get(page) {
-        let kind = if output.is_change {
-            "Change"
-        } else {
-            "Recipient"
-        };
-        rows[0] = format!("{kind} {}/{count}", page + 1);
-        rows[1] = format!("{} sat", output.amount_sat);
-        write_address_rows(&mut rows[2..5], &output.address);
-    } else {
-        let sent: u64 = review
-            .outputs
-            .iter()
-            .filter(|output| !output.is_change)
-            .map(|output| output.amount_sat)
-            .sum();
-        rows = [
-            "Sign (sat)".into(),
-            "Bitcoin Testnet".into(),
-            format!("Pay {sent}"),
-            format!("Fee {}", review.fee_sat),
-            timing_and_replacement(review).into(),
-            "L:Back  Hold both".into(),
-        ];
-    }
-    rows
 }
 
 fn write_address_rows(rows: &mut [String], address: &str) {
@@ -133,7 +72,11 @@ impl HomeScreen {
                 return Screen::new("Signed", [Line::text("Transaction signed")], "R: Done")
                     .success();
             }
-            Phase::Reviewing { review, page, .. } => review_rows(review, *page),
+            Phase::Reviewing { review, .. } => {
+                return review
+                    .as_ref()
+                    .map_or_else(unavailable_screen, PsbtReview::screen);
+            }
             Phase::ReceivePending(_) => [
                 "Receive".into(),
                 "Deriving address...".into(),
@@ -175,12 +118,9 @@ impl HomeScreen {
         let [title, a, b, c, d, controls] = rows;
         let screen = Screen::new(title, [a, b, c, d].map(Line::text), controls).left_aligned();
         match &self.phase {
-            Phase::Reviewing { review, page, .. } if *page == review.outputs.len() => {
-                screen.hold_to_sign()
-            }
             Phase::ReceivePending(_) => screen.receiving(),
             Phase::Signing(_) | Phase::Exporting(_) => screen.working(),
-            Phase::Reviewing { .. } | Phase::ReceiveAddress { .. } => screen.paged(),
+            Phase::ReceiveAddress { .. } => screen.paged(),
             _ => screen,
         }
     }
@@ -225,27 +165,24 @@ impl HomeScreen {
             (Phase::Idle(_) | Phase::Signed, Message::PsbtReview { request_id, review }) => {
                 self.phase = Phase::Reviewing {
                     request_id,
-                    review,
-                    page: 0,
+                    review: PsbtReview::new(review),
                 };
-            }
-            (Phase::Reviewing { review, page, .. }, Message::Next) => {
-                let final_page = review.outputs.len();
-                *page = (*page + 1).min(final_page);
             }
             (
                 Phase::Reviewing {
-                    request_id, page, ..
+                    review: Some(review),
+                    ..
                 },
-                Message::Back,
-            ) => {
-                if *page > 0 {
-                    *page -= 1;
-                } else if effects
-                    .send(SignerMessage::RejectPsbt {
-                        request_id: *request_id,
-                    })
-                    .is_ok()
+                Message::Next,
+            ) => review.next(),
+            (Phase::Reviewing { request_id, review }, Message::Back) => {
+                let cancel = review.as_mut().is_none_or(PsbtReview::back);
+                if cancel
+                    && effects
+                        .send(SignerMessage::RejectPsbt {
+                            request_id: *request_id,
+                        })
+                        .is_ok()
                 {
                     self.phase = Phase::Idle("Transaction rejected");
                 }
@@ -253,11 +190,10 @@ impl HomeScreen {
             (
                 Phase::Reviewing {
                     request_id,
-                    review,
-                    page,
+                    review: Some(review),
                 },
                 Message::ConfirmSignHold,
-            ) if *page == review.outputs.len() => {
+            ) if review.can_sign() => {
                 if effects
                     .send(SignerMessage::ApprovePsbt {
                         request_id: *request_id,
@@ -336,7 +272,6 @@ impl Default for HomeScreen {
 mod tests {
     use super::*;
     use crate::signals::CommandQueueFull;
-    use bitcoin::{hashes::Hash, Txid};
 
     struct LastCommand(Option<SignerMessage>);
 
@@ -432,30 +367,5 @@ mod tests {
         screen.update(Message::Select, &mut effects);
         assert!(matches!(screen.phase, Phase::Idle(_)));
         assert!(effects.0.is_none());
-    }
-
-    #[test]
-    fn confirmation_reports_lock_conditions_and_replacement() {
-        let mut review = TransactionReview {
-            txid: Txid::all_zeros(),
-            version: 2,
-            lock_time: 100,
-            input_count: 1,
-            sequences: alloc::vec![u32::MAX],
-            total_input_sat: 100,
-            total_output_sat: 90,
-            fee_sat: 10,
-            outputs: alloc::vec![],
-        };
-        assert_eq!(timing_and_replacement(&review), "");
-        review.sequences[0] = Sequence::ENABLE_LOCKTIME_NO_RBF.to_consensus_u32();
-        assert_eq!(timing_and_replacement(&review), "Time lock set");
-        review.lock_time = 0;
-        review.sequences[0] = Sequence::ENABLE_RBF_NO_LOCKTIME.to_consensus_u32();
-        assert_eq!(timing_and_replacement(&review), "Signals replacement");
-        review.sequences[0] = 4;
-        assert_eq!(timing_and_replacement(&review), "Lock + replacement");
-        review.version = 1;
-        assert_eq!(timing_and_replacement(&review), "Signals replacement");
     }
 }

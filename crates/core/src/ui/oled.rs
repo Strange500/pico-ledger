@@ -6,7 +6,7 @@ use embedded_graphics::{
     framebuffer::Framebuffer,
     geometry::Point,
     mono_font::{
-        ascii::{FONT_10X20, FONT_5X8, FONT_6X10},
+        ascii::{FONT_10X20, FONT_5X8, FONT_6X10, FONT_8X13},
         MonoFont, MonoTextStyle,
     },
     pixelcolor::{
@@ -22,7 +22,7 @@ use embedded_gui::{
     render::{RenderCtx, StrokeStyle},
 };
 
-use super::screen::{Activity, Screen, SIGN_HOLD_MS};
+use super::screen::{Activity, Screen, TextSize, SIGN_HOLD_MS};
 
 const WIDTH: u32 = 128;
 const HEIGHT: u32 = 64;
@@ -149,27 +149,7 @@ fn draw_frame<D: DrawTarget<Color = BinaryColor>>(
     });
     ctx.fill_rect(Rect::new(0, 0, WIDTH, HEADER_HEIGHT), Rgb565::WHITE)?;
     ctx.fill_rect(Rect::new(0, CONTROLS_TOP, WIDTH, 1), Rgb565::WHITE)?;
-    let brand = if cfg!(feature = "test-mode") {
-        "TEST /"
-    } else {
-        "PICO /"
-    };
-    draw_label(
-        &mut ctx,
-        Rect::new(SIDE_MARGIN, 0, 42, HEADER_HEIGHT),
-        brand,
-        Rgb565::BLACK,
-        Alignment::Left,
-        false,
-    )?;
-    draw_label(
-        &mut ctx,
-        Rect::new(TITLE_LEFT, 0, 78, HEADER_HEIGHT),
-        &chrome.title,
-        Rgb565::BLACK,
-        Alignment::Left,
-        false,
-    )?;
+    draw_header(&mut ctx, chrome)?;
 
     if let Some((previous, extent, travelled)) = transition {
         draw_body(&mut ctx, previous, None, -travelled)?;
@@ -178,6 +158,50 @@ fn draw_frame<D: DrawTarget<Color = BinaryColor>>(
         draw_body(&mut ctx, screen, frame, Point::zero())?;
     }
     draw_controls(&mut ctx, chrome, frame)
+}
+
+fn draw_header<D: DrawTarget<Color = Rgb565>>(
+    ctx: &mut RenderCtx<'_, D>,
+    screen: &Screen,
+) -> Result<(), D::Error> {
+    let (left, width) = if screen.full_title {
+        if cfg!(feature = "test-mode") {
+            draw_label(
+                ctx,
+                Rect::new(107, 0, 20, HEADER_HEIGHT),
+                "TEST",
+                Rgb565::BLACK,
+                Alignment::Left,
+                TextSize::Normal,
+            )?;
+            (2, 105)
+        } else {
+            (SIDE_MARGIN, TEXT_WIDTH)
+        }
+    } else {
+        let brand = if cfg!(feature = "test-mode") {
+            "TEST /"
+        } else {
+            "PICO /"
+        };
+        draw_label(
+            ctx,
+            Rect::new(SIDE_MARGIN, 0, 42, HEADER_HEIGHT),
+            brand,
+            Rgb565::BLACK,
+            Alignment::Left,
+            TextSize::Normal,
+        )?;
+        (TITLE_LEFT, 78)
+    };
+    draw_label(
+        ctx,
+        Rect::new(left, 0, width, HEADER_HEIGHT),
+        &screen.title,
+        Rgb565::BLACK,
+        Alignment::Left,
+        TextSize::Normal,
+    )
 }
 
 fn draw_body<D: DrawTarget<Color = Rgb565>>(
@@ -207,7 +231,7 @@ fn draw_body<D: DrawTarget<Color = Rgb565>>(
                 .map_or("", |line| line.text.as_ref()),
             Rgb565::WHITE,
             Alignment::Center,
-            false,
+            TextSize::Normal,
         )?;
         for x in [55, 62, 69] {
             ctx.fill_rect(Rect::new(x, 39, 3, 3), Rgb565::WHITE)?;
@@ -225,15 +249,16 @@ fn draw_body<D: DrawTarget<Color = Rgb565>>(
         .iter()
         .flatten()
         .take((available_height / 10) as usize);
-    let allow_prominent = rows
-        .clone()
-        .map(|line| line_height(line.prominent))
-        .sum::<u32>()
-        <= available_height;
-    let body_height: u32 = rows
-        .clone()
-        .map(|line| line_height(line.prominent && allow_prominent))
-        .sum();
+    let sizes_fit =
+        rows.clone().map(|line| line_height(line.size)).sum::<u32>() <= available_height;
+    let size = |requested| {
+        if sizes_fit {
+            requested
+        } else {
+            TextSize::Normal
+        }
+    };
+    let body_height: u32 = rows.clone().map(|line| line_height(size(line.size))).sum();
     let mut top = body_top + (available_height - body_height) / 2;
     let align = if screen.left_aligned {
         Alignment::Left
@@ -241,8 +266,8 @@ fn draw_body<D: DrawTarget<Color = Rgb565>>(
         Alignment::Center
     };
     for line in rows {
-        let prominent = line.prominent && allow_prominent;
-        let height = line_height(prominent);
+        let size = size(line.size);
+        let height = line_height(size);
         draw_label(
             ctx,
             Rect::new(
@@ -254,7 +279,7 @@ fn draw_body<D: DrawTarget<Color = Rgb565>>(
             &line.text,
             Rgb565::WHITE,
             align,
-            prominent,
+            size,
         )?;
         top += height;
     }
@@ -280,7 +305,7 @@ fn draw_controls<D: DrawTarget<Color = Rgb565>>(
         &screen.controls,
         Rgb565::WHITE,
         Alignment::Center,
-        false,
+        TextSize::Normal,
     )?;
     if let Some((Animation::Hold, elapsed_ms)) = frame.filter(|_| screen.hold_to_sign) {
         let filled = (u64::from(TEXT_WIDTH) * elapsed_ms.min(SIGN_HOLD_MS) / SIGN_HOLD_MS) as u32;
@@ -328,12 +353,12 @@ fn draw_label<D: DrawTarget<Color = Rgb565>>(
     text: &str,
     color: Rgb565,
     align: Alignment,
-    prominent: bool,
+    size: TextSize,
 ) -> Result<(), D::Error> {
     let font = if bounds.h < 10 {
         &FONT_5X8
     } else {
-        fitting_font(text, bounds.w, prominent)
+        fitting_font(text, bounds.w, size, bounds.h)
     };
     let x = bounds.x
         + match align {
@@ -361,18 +386,20 @@ fn draw_label<D: DrawTarget<Color = Rgb565>>(
     result
 }
 
-fn line_height(prominent: bool) -> u32 {
-    if prominent {
-        20
-    } else {
-        10
+fn line_height(size: TextSize) -> u32 {
+    match size {
+        TextSize::Normal => 10,
+        TextSize::Wide => 13,
+        TextSize::Prominent => 20,
     }
 }
 
-fn fitting_font(text: &str, width: u32, prominent: bool) -> &'static MonoFont<'static> {
+fn fitting_font(text: &str, width: u32, size: TextSize, height: u32) -> &'static MonoFont<'static> {
     let chars = text.chars().count();
-    if prominent && chars <= (width / 10) as usize {
+    if size == TextSize::Prominent && chars <= (width / 10) as usize {
         &FONT_10X20
+    } else if size != TextSize::Normal && height >= 13 && chars <= (width / 8) as usize {
+        &FONT_8X13
     } else if chars <= (width / 6) as usize {
         &FONT_6X10
     } else {

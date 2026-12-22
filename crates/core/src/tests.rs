@@ -475,12 +475,12 @@ fn psbt_review_requires_a_completed_hold_on_the_final_page() {
         fee_sat: 1_000,
         outputs: vec![
             crate::psbt::ReviewedOutput {
-                address: "tb1qrecipient".into(),
+                address: "tb1qwnf2mr9y246q5ttkjyy5y302era3frexsn7s26".into(),
                 amount_sat: 90_000,
                 is_change: false,
             },
             crate::psbt::ReviewedOutput {
-                address: "tb1qchange".into(),
+                address: "tb1qmkeqzr4mxnhpzayzwgxllg6jjs5w5ej0kyhwnp".into(),
                 amount_sat: 9_000,
                 is_change: true,
             },
@@ -495,12 +495,21 @@ fn psbt_review_requires_a_completed_hold_on_the_final_page() {
         },
         &mut effects,
     );
-    app.update(Message::ConfirmSignHold, &mut effects);
     assert_eq!(app.inactivity_timeout().unwrap().as_secs(), 120);
-    app.update(Message::Next, &mut effects);
-    app.update(Message::ConfirmSignHold, &mut effects);
-    assert!(effects.commands.is_empty());
-    app.update(Message::Next, &mut effects);
+    for title in [
+        "Recipient 1/2 Amount",
+        "Recipient 1/2 Addr",
+        "Change 2/2 Amount",
+        "Change 2/2 Addr",
+        "Transaction fee",
+    ] {
+        assert_eq!(app.screen().title, title);
+        assert!(!app.screen().hold_to_sign);
+        app.update(Message::ConfirmSignHold, &mut effects);
+        app.update(Message::Select, &mut effects);
+        assert!(effects.commands.is_empty());
+        app.update(Message::Next, &mut effects);
+    }
     app.update(Message::Select, &mut effects);
     assert!(app.screen().hold_to_sign);
     assert!(effects.commands.is_empty());
