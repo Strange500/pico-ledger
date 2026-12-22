@@ -20,6 +20,7 @@ pub struct TestFixture {
 }
 
 pub struct BuildRequest<'a> {
+    pub network: Network,
     pub descriptor: &'a str,
     pub previous_transaction_hex: &'a str,
     pub vout: u32,
@@ -89,13 +90,18 @@ fn derived_key(
     ))
 }
 
-pub fn address(descriptor: &str, chain: u32, index: u32) -> Result<String, Box<dyn Error>> {
+pub fn address(
+    descriptor: &str,
+    chain: u32,
+    index: u32,
+    network: Network,
+) -> Result<String, Box<dyn Error>> {
     if chain > 1 {
         return Err("Chain must be 0 for receive or 1 for change".into());
     }
     let descriptor = parse_descriptor(descriptor)?;
     let (_, script, _) = derived_key(&descriptor, chain, index)?;
-    Ok(Address::from_script(&script, Network::Testnet)?.to_string())
+    Ok(Address::from_script(&script, network)?.to_string())
 }
 
 pub fn build(request: &BuildRequest<'_>) -> Result<Vec<u8>, Box<dyn Error>> {
@@ -112,9 +118,9 @@ pub fn build(request: &BuildRequest<'_>) -> Result<Vec<u8>, Box<dyn Error>> {
     }
 
     let recipient = Address::<NetworkUnchecked>::from_str(request.recipient)?
-        .require_network(Network::Testnet)?;
+        .require_network(request.network)?;
     if !recipient.script_pubkey().is_p2wpkh() {
-        return Err("Recipient must be a testnet P2WPKH address".into());
+        return Err("Recipient must be a P2WPKH address for the selected network".into());
     }
     if Amount::from_sat(request.amount_sat) < recipient.script_pubkey().minimal_non_dust() {
         return Err("Recipient amount would be dust".into());
@@ -191,6 +197,7 @@ pub fn test_fixture() -> Result<TestFixture, Box<dyn Error>> {
     }]);
     let previous_transaction_hex = bitcoin::consensus::encode::serialize_hex(&previous);
     let psbt = build(&BuildRequest {
+        network: Network::Testnet,
         descriptor: &descriptor,
         previous_transaction_hex: &previous_transaction_hex,
         vout: 0,
@@ -395,6 +402,7 @@ mod tests {
         let recipient = Address::from_script(&recipient_script, Network::Testnet).unwrap();
         let previous_hex = bitcoin::consensus::encode::serialize_hex(&previous);
         let bytes = build(&BuildRequest {
+            network: Network::Testnet,
             descriptor: &descriptor,
             previous_transaction_hex: &previous_hex,
             vout: 0,
@@ -418,11 +426,36 @@ mod tests {
         assert!(review.outputs[1].is_change);
         assert!(wallet.sign_psbt(&mut [3; 32], &bytes, |_| true).is_ok());
         assert_eq!(
-            address(&descriptor, 0, 0).unwrap(),
+            address(&descriptor, 0, 0, Network::Testnet).unwrap(),
             Address::from_script(&input_script, Network::Testnet)
                 .unwrap()
                 .to_string()
         );
+    }
+
+    #[test]
+    fn regtest_addresses_and_psbt_match_the_same_scripts() {
+        let fixture = test_fixture().unwrap();
+        let tb = address(&fixture.descriptor, 0, 1, Network::Testnet).unwrap();
+        let bcrt = address(&fixture.descriptor, 0, 1, Network::Regtest).unwrap();
+        assert!(tb.starts_with("tb1"));
+        assert!(bcrt.starts_with("bcrt1"));
+        let build_for = |network, recipient: &str| {
+            build(&BuildRequest {
+                network,
+                descriptor: &fixture.descriptor,
+                previous_transaction_hex: &fixture.previous_transaction_hex,
+                vout: 0,
+                input_index: 0,
+                recipient,
+                amount_sat: 90_000,
+                fee_sat: 1_000,
+                change_index: 0,
+            })
+        };
+        assert_eq!(build_for(Network::Regtest, &bcrt).unwrap(), fixture.psbt);
+        assert!(build_for(Network::Regtest, &tb).is_err());
+        assert!(build_for(Network::Testnet, &bcrt).is_err());
     }
 
     #[test]
@@ -431,6 +464,7 @@ mod tests {
         let mut previous: Transaction = deserialize_hex(&fixture.previous_transaction_hex).unwrap();
         let build_for = |previous: &Transaction| {
             build(&BuildRequest {
+                network: Network::Testnet,
                 descriptor: &fixture.descriptor,
                 previous_transaction_hex: &bitcoin::consensus::encode::serialize_hex(previous),
                 vout: 0,
@@ -465,7 +499,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            address(&fixture.descriptor, 0, 0).unwrap(),
+            address(&fixture.descriptor, 0, 0, Network::Testnet).unwrap(),
             fixture.funding_address
         );
         assert_eq!(
@@ -473,7 +507,7 @@ mod tests {
             "tb1qmkeqzr4mxnhpzayzwgxllg6jjs5w5ej0kyhwnp"
         );
         assert_eq!(
-            address(&fixture.descriptor, 0, 1).unwrap(),
+            address(&fixture.descriptor, 0, 1, Network::Testnet).unwrap(),
             fixture.recipient_address
         );
         assert_eq!(
@@ -484,7 +518,7 @@ mod tests {
         for index in [0, 1, 17, u32::MAX >> 1] {
             assert_eq!(
                 wallet.receive_address(&mut randomness, index).unwrap(),
-                address(&fixture.descriptor, 0, index).unwrap()
+                address(&fixture.descriptor, 0, index, Network::Testnet).unwrap()
             );
             assert_eq!(randomness, [0; 32]);
             randomness = [9; 32];

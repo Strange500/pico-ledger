@@ -43,11 +43,17 @@ cargo run -p pico-ledger-cli --target x86_64-unknown-linux-gnu -- \
   address wallet.desc 0 0
 ```
 
+For regtest, append `--network regtest` to `address` and `make-psbt` to use
+`bcrt1` addresses. The default is testnet (`tb1`), also used by signet. This
+host option does not set the device network: select Regtest on compatible Pico
+firmware and compare the entire address and index on the device. PSBTs do not
+identify the network, so select the matching mode before reviewing outputs.
+
 While the Pico is unlocked at its home screen, press **right** to open
 **Receive**. The device starts at index `0` on the external receive chain.
 Use **left/right** to move between indices and press **both** to return home.
 Compare the displayed index and every character of the address with your
-coordinator before sending testnet funds. For another index, replace the last
+coordinator before sending funds. For another index, replace the `index`
 argument of the `address` command with the index shown on the Pico. The device
 derives each address from the unlocked wallet without using an address from the
 host. Your coordinator tracks which indices have already been used.
@@ -64,7 +70,7 @@ cargo run -p pico-ledger-cli --target x86_64-unknown-linux-gnu -- \
 ```
 
 The builder supports one input. It verifies that the selected previous output belongs to
-the exported descriptor, requires a testnet P2WPKH recipient, embeds the complete previous
+the exported descriptor, requires a P2WPKH recipient for the selected network, embeds the complete previous
 transaction and creates change at `m/84'/1'/0'/1/change-index`. The amount and fee are
 specified in satoshis. If the input exactly equals amount plus fee, no change output is
 created.

@@ -1,4 +1,7 @@
-use alloc::{format, string::String};
+use alloc::{
+    format,
+    string::{String, ToString},
+};
 
 use crate::{
     signals::{Effects, Message, SignerMessage},
@@ -12,6 +15,7 @@ use super::psbt_review::{unavailable_screen, PsbtReview};
 
 enum Phase {
     Idle(&'static str),
+    ModeSelection(bitcoin::Network),
     ReceivePending(u32),
     ReceiveAddress {
         index: u32,
@@ -31,6 +35,7 @@ const LAST_RECEIVE_INDEX: u32 = (1 << 31) - 1;
 
 pub struct HomeScreen {
     phase: Phase,
+    network: bitcoin::Network,
 }
 
 fn write_address_rows(rows: &mut [String], address: &str) {
@@ -39,10 +44,10 @@ fn write_address_rows(rows: &mut [String], address: &str) {
     }
 }
 
-fn receive_rows(index: u32, address: &str) -> [String; 6] {
+fn receive_rows(network: bitcoin::Network, index: u32, address: &str) -> [String; 6] {
     let mut rows = [
         "Receive".into(),
-        format!("Testnet #{index}"),
+        format!("{} #{index}", network_name(network)),
         String::new(),
         String::new(),
         String::new(),
@@ -52,10 +57,34 @@ fn receive_rows(index: u32, address: &str) -> [String; 6] {
     rows
 }
 
+fn network_name(network: bitcoin::Network) -> &'static str {
+    if network == bitcoin::Network::Regtest {
+        "Regtest"
+    } else {
+        "Testnet"
+    }
+}
+
+fn display_address(address: &str, network: bitcoin::Network) -> Option<String> {
+    use core::str::FromStr;
+    let parsed = bitcoin::Address::from_str(address)
+        .ok()?
+        .require_network(bitcoin::Network::Testnet)
+        .ok()?;
+    let script = parsed.script_pubkey();
+    if !script.is_p2wpkh() {
+        return None;
+    }
+    bitcoin::Address::from_script(&script, network)
+        .ok()
+        .map(|a| a.to_string())
+}
+
 impl HomeScreen {
     pub fn new() -> Self {
         Self {
             phase: Phase::Idle("Waiting for USB"),
+            network: bitcoin::Network::Testnet,
         }
     }
 
@@ -77,6 +106,14 @@ impl HomeScreen {
                     .as_ref()
                     .map_or_else(unavailable_screen, PsbtReview::screen);
             }
+            Phase::ModeSelection(network) => [
+                "Network mode".into(),
+                network_name(*network).into(),
+                "Local display only".into(),
+                "Both:Confirm".into(),
+                "".into(),
+                "L:Cancel R:Toggle".into(),
+            ],
             Phase::ReceivePending(_) => [
                 "Receive".into(),
                 "Deriving address...".into(),
@@ -85,7 +122,7 @@ impl HomeScreen {
                 String::new(),
                 "Both: Done".into(),
             ],
-            Phase::ReceiveAddress { index, address } => receive_rows(*index, address),
+            Phase::ReceiveAddress { index, address } => receive_rows(self.network, *index, address),
             Phase::DescriptorConfirmation(_) => [
                 "Watch-only".into(),
                 "Host can see your".into(),
@@ -102,13 +139,13 @@ impl HomeScreen {
                     _ => unreachable!(),
                 };
                 [
-                    "Testnet".into(),
+                    network_name(self.network).into(),
                     status.into(),
                     String::new(),
                     String::new(),
                     String::new(),
                     if matches!(phase, Phase::Idle(_)) {
-                        "R: Receive".into()
+                        "L:Mode R:Receive".into()
                     } else {
                         String::new()
                     },
@@ -128,6 +165,25 @@ impl HomeScreen {
     pub fn update(&mut self, message: Message, effects: &mut impl Effects) -> Option<AppModel> {
         match (&mut self.phase, message) {
             (Phase::Idle(_), Message::Next) => self.show_receive_address(0, effects),
+            (Phase::Idle(_), Message::Back) => self.phase = Phase::ModeSelection(self.network),
+            (Phase::ModeSelection(network), Message::Next) => {
+                *network = if *network == bitcoin::Network::Regtest {
+                    bitcoin::Network::Testnet
+                } else {
+                    bitcoin::Network::Regtest
+                };
+            }
+            (Phase::ModeSelection(network), Message::Select) => {
+                self.network = *network;
+                self.phase = Phase::Idle("Waiting for USB");
+            }
+            (Phase::ModeSelection(_), Message::Back) => self.phase = Phase::Idle("Waiting for USB"),
+            (Phase::ModeSelection(_), Message::PsbtReview { request_id, .. }) => {
+                let _ = effects.send(SignerMessage::RejectPsbt { request_id });
+            }
+            (Phase::ModeSelection(_), Message::DescriptorReview { request_id }) => {
+                let _ = effects.send(SignerMessage::RejectDescriptor { request_id });
+            }
             (Phase::Signed, Message::Next) => {
                 self.phase = Phase::Idle("Waiting for USB");
             }
@@ -135,7 +191,10 @@ impl HomeScreen {
                 if *current == index =>
             {
                 self.phase = match result {
-                    Ok(address) => Phase::ReceiveAddress { index, address },
+                    Ok(address) => match display_address(&address, self.network) {
+                        Some(address) => Phase::ReceiveAddress { index, address },
+                        None => Phase::Idle("Address unavailable"),
+                    },
                     Err(_) => Phase::Idle("Address unavailable"),
                 };
             }
@@ -165,7 +224,7 @@ impl HomeScreen {
             (Phase::Idle(_) | Phase::Signed, Message::PsbtReview { request_id, review }) => {
                 self.phase = Phase::Reviewing {
                     request_id,
-                    review: PsbtReview::new(review),
+                    review: PsbtReview::new(review, self.network),
                 };
             }
             (
@@ -314,7 +373,7 @@ mod tests {
         else {
             panic!("expected a receive address");
         };
-        let rows = receive_rows(*index, shown);
+        let rows = receive_rows(bitcoin::Network::Testnet, *index, shown);
         assert_eq!(rows[1], "Testnet #0");
         assert_eq!(rows[2..5].concat(), address);
         assert!(rows.iter().all(|row| row.len() <= 20));
@@ -355,7 +414,7 @@ mod tests {
         screen.update(
             Message::ReceiveAddress {
                 index: 0,
-                result: Ok("tb1qexample".into()),
+                result: Ok("tb1qmkeqzr4mxnhpzayzwgxllg6jjs5w5ej0kyhwnp".into()),
             },
             &mut effects,
         );
@@ -367,5 +426,39 @@ mod tests {
         screen.update(Message::Select, &mut effects);
         assert!(matches!(screen.phase, Phase::Idle(_)));
         assert!(effects.0.is_none());
+    }
+    #[test]
+    fn mode_is_physical_volatile_and_receive_uses_selected_network() {
+        let mut screen = HomeScreen::new();
+        let mut effects = LastCommand(None);
+        assert_eq!(screen.network, bitcoin::Network::Testnet);
+        screen.update(Message::Back, &mut effects);
+        screen.update(Message::Next, &mut effects);
+        screen.update(Message::DescriptorReview { request_id: 3 }, &mut effects);
+        assert_eq!(
+            effects.0.take(),
+            Some(SignerMessage::RejectDescriptor { request_id: 3 })
+        );
+        screen.update(Message::Select, &mut effects);
+        assert_eq!(screen.network, bitcoin::Network::Regtest);
+        screen.update(Message::Next, &mut effects);
+        effects.0.take();
+        screen.update(
+            Message::ReceiveAddress {
+                index: 0,
+                result: Ok("tb1qmkeqzr4mxnhpzayzwgxllg6jjs5w5ej0kyhwnp".into()),
+            },
+            &mut effects,
+        );
+        let Phase::ReceiveAddress { index, address } = &screen.phase else {
+            panic!("expected receive address")
+        };
+        assert!(address.starts_with("bcrt1q"));
+        assert_eq!(address.len(), 44);
+        let rows = receive_rows(screen.network, *index, address);
+        assert_eq!(rows[1], "Regtest #0");
+        assert_eq!(rows[2..5].concat(), *address);
+        assert_eq!(HomeScreen::new().network, bitcoin::Network::Testnet);
+        assert!(display_address("tb1qexample", bitcoin::Network::Regtest).is_none());
     }
 }
